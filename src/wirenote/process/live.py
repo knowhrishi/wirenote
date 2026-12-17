@@ -25,6 +25,7 @@ import numpy as np
 
 from ..capture import wav
 from ..config.settings import Settings
+from .cleanup import clean
 from .engines import (PARAKEET_LANGUAGES, ParakeetEngine, WhisperEngine, speech_spans,
                       system_language)
 from .merge import Line, dedupe_echo
@@ -189,7 +190,7 @@ class Live:
         self._release()
 
     def _hear(self, audio: np.ndarray, start_s: float, speaker: str) -> list[Line]:
-        words = self.engine.hear(audio).words
+        words = clean(self.engine.hear(audio).words).words
         out = []
         for ws in sentences(words):
             text = "".join(w.text for w in ws).strip()

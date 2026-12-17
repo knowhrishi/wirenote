@@ -17,6 +17,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Transcripts no longer contain words Whisper makes up on silence or music, such as "Thanks for watching", "Untertitel der Amara.org-Community" or "[Music]", or one word or phrase repeated over and over ("the the the the …"). Only the first copy of a loop stays. This applies to the note and to the live transcript, with every speech engine. Calls you already have keep their transcript until you transcribe them again.
 - Summaries from a reasoning model, such as Qwen3 or DeepSeek-R1 in LM Studio, llama.cpp or OpenRouter, no longer fail with "returned unusable JSON". Wirenote now leaves out the model's thinking and any words around the answer.
 - A call where one person talked for more than about two minutes without a break never got a transcript. Processing failed three times with "Non-zero status code returned while running Where node". It works now. What you need to do: after the update, click "Transcribe again" on the call, or run `wirenote reprocess ID`.
 
