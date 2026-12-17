@@ -5,7 +5,7 @@
 See docs/dev/PLAN.md › Defaults › Summary template and docs/usage.md › Summary templates.
 
 A template adds a meeting type, a few instructions and extra sections (lists of short
-points) to the summary request. Five are built in; your own live as TOML files in
+points) to the summary request. Eight are built in; your own live as TOML files in
 `~/.config/wirenote/templates/`, and a file named like a built-in replaces it. A calendar
 title only ever selects a template, by matching words; it is never put in the instructions.
 """
@@ -91,6 +91,49 @@ BUILTIN: dict[str, Template] = {t.id: t for t in (
               Section("references", "Books, papers and links mentioned",
                       "books, papers, tools and links the speaker named, with the author if said")),
              ("lecture", "seminar", "class", "webinar")),
+    # The next three keep their sections to lists of short points. Agreed
+    # changes and tasks are the summary's own decisions and action items, so no section
+    # repeats them. A title with words of two built-ins gets the one listed first here.
+    _builtin("retrospective", "Retrospective",
+             "A look back at a sprint or project to find what to change. Describe problems as "
+             "the team described them, about the work and not about a person: do not blame "
+             "anyone. Changes the team agreed on go in decisions, and the tasks in action items.",
+             (Section("went_well", "What went well",
+                      "things that worked and that people want to keep doing, one point each"),
+              Section("went_badly", "What did not go well",
+                      "problems and frustrations people named, one point each, without blaming anyone"),
+              Section("ideas", "Ideas to try",
+                      "things to start, stop or do differently that someone suggested, saying who "
+                      "suggested each where that was said")),
+             ("retro", "retrospective", "lessons learned")),
+    _builtin("project-sync", "Project sync",
+             "A status meeting about a project. Report each workstream's status as it was given, "
+             "under its own name or the name of the person who gave it. Write dates only as they "
+             "were said. Decisions go in decisions, and tasks in action items.",
+             (Section("status", "Status by workstream",
+                      "one point per workstream or person: the name, then where it stands and what "
+                      "changed since the last meeting"),
+              Section("risks", "Risks and blockers",
+                      "risks, delays and blockers that were raised, saying what they affect and any "
+                      "plan to deal with them; empty if none"),
+              Section("milestones", "Upcoming milestones",
+                      "milestones, deadlines and releases ahead, each with its date as it was said")),
+             ("status", "project sync", "project update")),
+    _builtin("sales-call", "Sales call",
+             "A call with a client or prospect. Record only what each side said. Write prices, "
+             "discounts, terms and dates exactly as they were said; never add a price, a figure, "
+             "a promise or a commitment that nobody made, and do not guess whether the deal will "
+             "close. Tasks either side took on go in action items, with the person or company "
+             "as owner.",
+             (Section("needs", "What the client needs",
+                      "goals, needs and problems the client described, one point each"),
+              Section("objections", "Concerns and objections",
+                      "concerns or objections the client raised, each with how it was answered, if "
+                      "it was"),
+              Section("offer", "What was offered",
+                      "products, services, prices and terms that were offered or discussed, only "
+                      "as they were said")),
+             ("sales", "discovery call", "client call", "customer call", "prospect")),
 )}
 
 

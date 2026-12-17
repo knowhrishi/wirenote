@@ -88,12 +88,13 @@ subject: a short subject line."""
 # in config.toml.
 EDITABLE = ("consent_line", "summary_backend", "ollama_model", "anthropic_model",
             "openai_url", "openai_model",
-            "whisper_model", "whisper_language", "summary_language", "asr_engine",
+            "whisper_model", "whisper_language", "summary_language", "summary_via_english", "asr_engine",
             "live_transcript", "default_template", "my_emails")
 LISTS = ("my_emails",)             # the EDITABLE settings that are lists of text
 SWITCHES = ("live_transcript",)    # the EDITABLE settings that are true or false
 LIVE_READ = 256 * 1024             # most of live.jsonl sent per poll
 BACKENDS = ("ollama", "anthropic", "openai", "none")
+VIA_ENGLISH = ("auto", "on", "off")
 API_KEYS = {"anthropic": "anthropic_api_key", "openai": "openai_api_key"}   # secrets.toml
 UPDATE_UNIT = "wirenote-update"
 MAX_SETTING = 500
@@ -868,6 +869,8 @@ class Store:
                 raise Invalid(f"{k}: one line of plain text")
         if "asr_engine" in changes and changes["asr_engine"] not in ENGINES:
             raise Invalid(f"asr_engine: one of {', '.join(ENGINES)}")
+        if "summary_via_english" in changes and changes["summary_via_english"] not in VIA_ENGLISH:
+            raise Invalid(f"summary_via_english: one of {', '.join(VIA_ENGLISH)}")
         if "default_template" in changes and changes["default_template"] not in scan()[0]:
             raise Invalid("default_template: one of " + ", ".join(scan()[0]))
         backend = changes.get("summary_backend")
