@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How Wirenote turns a call into a note</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', system-ui, sans-serif; background: #f7f7f5; color: #1f1f1d; min-height: 100vh;
+           display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: 'Geist Mono', ui-monospace, monospace; font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
+               text-transform: uppercase; color: #5f5e5a; margin-bottom: 0.5rem; }
+    h1 { font-family: 'Instrument Serif', serif; font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem); font-weight: 400;
+         letter-spacing: -0.02em; line-height: 1.15; color: #1f1f1d; margin-bottom: 1.5rem; }
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · Wirenote</p>
+    <h1>How Wirenote turns a call into a note</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 556" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="how-it-works-title how-it-works-desc">
+        <title id="how-it-works-title">How Wirenote turns a call into a note</title>
+        <desc id="how-it-works-desc">A call app opening the microphone makes Wirenote ask whether to record; it records your mic and the others as two tracks, and after the call transcribes them, tells speakers apart and summarizes with a local model into a Markdown note shown in the meetings app, all on your computer; only an opt-in cloud model receives transcript text.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5f5e5a"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#176b46"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#f7f7f5"/>
+        
+        <rect x="40" y="40" width="880" height="296" rx="8" fill="rgba(23,107,70,0.03)" stroke="#176b46" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="4,4"/>
+        <rect x="56" y="44" width="92" height="12" rx="2" fill="#f7f7f5"/>
+        <text x="102" y="53" fill="#176b46" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">YOUR COMPUTER</text>
+        
+        <line x1="252" y1="112" x2="284" y2="112" stroke="#5f5e5a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="464" y1="112" x2="496" y2="112" stroke="#5f5e5a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 586,144 V 180 Q 586,188 578,188 H 170 Q 162,188 162,196 V 232"
+              fill="none" stroke="#5f5e5a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="328" y="168" width="92" height="12" rx="2" fill="#f7f7f5"/>
+        <text x="374" y="177" fill="#6b6a65" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">AFTER THE CALL</text>
+        <line x1="252" y1="264" x2="284" y2="264" stroke="#5f5e5a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="464" y1="264" x2="496" y2="264" stroke="#5f5e5a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="676" y1="264" x2="708" y2="264" stroke="#5f5e5a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="798" y1="232" x2="798" y2="144" stroke="#5f5e5a" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="586" y1="296" x2="586" y2="392" stroke="#2e5aa8" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow-link)"/>
+        <rect x="594" y="352" width="48" height="12" rx="2" fill="#f7f7f5"/>
+        <text x="618" y="361" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">OPT-IN</text>
+        
+        <rect x="72" y="80" width="180" height="64" rx="6" fill="#f7f7f5"/>
+        <rect x="72" y="80" width="180" height="64" rx="6" fill="rgba(95,94,90,0.10)" stroke="#6b6a65" stroke-width="1"/>
+        <rect x="80" y="86" width="28" height="12" rx="2" fill="none" stroke="#6b6a65" stroke-opacity="0.45" stroke-width="0.8"/>
+        <text x="94" y="95" fill="#6b6a65" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">APP</text>
+        <text x="162" y="120" fill="#1f1f1d" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Call app</text>
+        <text x="162" y="134" fill="#5f5e5a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Jitsi · Discord · browser</text>
+        <rect x="284" y="80" width="180" height="64" rx="6" fill="#f7f7f5"/>
+        <rect x="284" y="80" width="180" height="64" rx="6" fill="#ffffff" stroke="#1f1f1d" stroke-width="1"/>
+        <rect x="292" y="86" width="28" height="12" rx="2" fill="none" stroke="#1f1f1d" stroke-opacity="0.45" stroke-width="0.8"/>
+        <text x="306" y="95" fill="#1f1f1d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ASK</text>
+        <text x="374" y="120" fill="#1f1f1d" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Record or ignore?</text>
+        <text x="374" y="134" fill="#5f5e5a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">PipeWire sees the mic</text>
+        <rect x="496" y="80" width="180" height="64" rx="6" fill="#f7f7f5"/>
+        <rect x="496" y="80" width="180" height="64" rx="6" fill="#ffffff" stroke="#1f1f1d" stroke-width="1"/>
+        <rect x="504" y="86" width="28" height="12" rx="2" fill="none" stroke="#1f1f1d" stroke-opacity="0.45" stroke-width="0.8"/>
+        <text x="518" y="95" fill="#1f1f1d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">WAV</text>
+        <text x="586" y="120" fill="#1f1f1d" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Two tracks</text>
+        <text x="586" y="134" fill="#5f5e5a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">your mic + the others</text>
+        <rect x="708" y="80" width="180" height="64" rx="6" fill="#f7f7f5"/>
+        <rect x="708" y="80" width="180" height="64" rx="6" fill="#ffffff" stroke="#1f1f1d" stroke-width="1"/>
+        <rect x="716" y="86" width="28" height="12" rx="2" fill="none" stroke="#1f1f1d" stroke-opacity="0.45" stroke-width="0.8"/>
+        <text x="730" y="95" fill="#1f1f1d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
+        <text x="798" y="120" fill="#1f1f1d" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Meetings app</text>
+        <text x="798" y="134" fill="#5f5e5a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">127.0.0.1:8765</text>
+        <rect x="72" y="232" width="180" height="64" rx="6" fill="#f7f7f5"/>
+        <rect x="72" y="232" width="180" height="64" rx="6" fill="#ffffff" stroke="#1f1f1d" stroke-width="1"/>
+        <rect x="80" y="238" width="28" height="12" rx="2" fill="none" stroke="#1f1f1d" stroke-opacity="0.45" stroke-width="0.8"/>
+        <text x="94" y="247" fill="#1f1f1d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ASR</text>
+        <text x="162" y="272" fill="#1f1f1d" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Transcript</text>
+        <text x="162" y="286" fill="#5f5e5a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Parakeet · Whisper</text>
+        <rect x="284" y="232" width="180" height="64" rx="6" fill="#f7f7f5"/>
+        <rect x="284" y="232" width="180" height="64" rx="6" fill="#ffffff" stroke="#1f1f1d" stroke-width="1"/>
+        <rect x="292" y="238" width="52" height="12" rx="2" fill="none" stroke="#1f1f1d" stroke-opacity="0.45" stroke-width="0.8"/>
+        <text x="318" y="247" fill="#1f1f1d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SPEAKERS</text>
+        <text x="374" y="272" fill="#1f1f1d" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Who said what</text>
+        <text x="374" y="286" fill="#5f5e5a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">sherpa-onnx</text>
+        <rect x="496" y="232" width="180" height="64" rx="6" fill="#f7f7f5"/>
+        <rect x="496" y="232" width="180" height="64" rx="6" fill="#ffffff" stroke="#1f1f1d" stroke-width="1"/>
+        <rect x="504" y="238" width="28" height="12" rx="2" fill="none" stroke="#1f1f1d" stroke-opacity="0.45" stroke-width="0.8"/>
+        <text x="518" y="247" fill="#1f1f1d" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">LLM</text>
+        <text x="586" y="272" fill="#1f1f1d" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Summary</text>
+        <text x="586" y="286" fill="#5f5e5a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Ollama · qwen3:4b</text>
+        <rect x="708" y="232" width="180" height="64" rx="6" fill="#f7f7f5"/>
+        <rect x="708" y="232" width="180" height="64" rx="6" fill="rgba(23,107,70,0.08)" stroke="#176b46" stroke-width="1.2"/>
+        <rect x="716" y="238" width="32" height="12" rx="2" fill="none" stroke="#176b46" stroke-opacity="0.45" stroke-width="0.8"/>
+        <text x="732" y="247" fill="#176b46" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">NOTE</text>
+        <text x="798" y="272" fill="#1f1f1d" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Markdown note</text>
+        <text x="798" y="286" fill="#5f5e5a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">~/Meetings/*.md</text>
+        <rect x="496" y="392" width="180" height="64" rx="6" fill="#f7f7f5"/>
+        <rect x="496" y="392" width="180" height="64" rx="6" fill="rgba(31,31,29,0.02)" stroke="rgba(31,31,29,0.40)" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="504" y="398" width="36" height="12" rx="2" fill="none" stroke="#2e5aa8" stroke-opacity="0.45" stroke-width="0.8"/>
+        <text x="522" y="407" fill="#2e5aa8" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CLOUD</text>
+        <text x="586" y="432" fill="#1f1f1d" font-size="12" font-weight="600" font-family="'Inter', system-ui, sans-serif" text-anchor="middle">Claude or an API</text>
+        <text x="586" y="446" fill="#5f5e5a" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">transcript text, no audio</text>
+        
+        <line x1="40" y1="504" x2="920" y2="504" stroke="rgba(31,31,29,0.10)" stroke-width="0.8"/>
+        <text x="40" y="524" fill="#5f5e5a" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+        <rect x="112" y="516" width="20" height="12" rx="3" fill="rgba(23,107,70,0.03)" stroke="#176b46" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="140" y="525" fill="#5f5e5a" font-size="9" font-family="'Inter', system-ui, sans-serif">Runs on your computer</text>
+        <rect x="292" y="516" width="20" height="12" rx="3" fill="rgba(23,107,70,0.08)" stroke="#176b46" stroke-width="1.2"/>
+        <text x="320" y="525" fill="#5f5e5a" font-size="9" font-family="'Inter', system-ui, sans-serif">What you keep</text>
+        <rect x="436" y="516" width="20" height="12" rx="3" fill="rgba(95,94,90,0.10)" stroke="#6b6a65" stroke-width="1"/>
+        <text x="464" y="525" fill="#5f5e5a" font-size="9" font-family="'Inter', system-ui, sans-serif">Your call app</text>
+        <line x1="564" y1="522" x2="600" y2="522" stroke="#2e5aa8" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow-link)"/>
+        <text x="608" y="525" fill="#5f5e5a" font-size="9" font-family="'Inter', system-ui, sans-serif">Only if you turn it on</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

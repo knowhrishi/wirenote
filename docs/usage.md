@@ -129,6 +129,8 @@ To use another model, `ollama pull <model>` and set it in **Settings**. `contrib
 
 **Little free memory.** `qwen3:4b` needs about 3.5 GB of free memory. If there is not enough, Wirenote waits up to 5 minutes for it instead of letting the kernel stop Ollama or another program. If the summary still fails, or Ollama stops in the middle, you get the note with the transcript, and Wirenote tries the summary again a few minutes later, up to three times. `contrib/ollama.service` also halves the memory Ollama needs to hold the transcript while it reads it (`OLLAMA_KV_CACHE_TYPE=q8_0`). On a computer with 8 GB of memory or less, `qwen3:1.7b` needs about 2 GB; its summaries are a little weaker.
 
+**Notes in another language.** Small local models such as `qwen3:4b` write much better notes in English than in German or French. So when a call's notes are meant for another language, Wirenote writes them in English first and then has the same model translate them: one extra request. If the translation fails or loses an item, you get the English notes instead of none. This happens only for a model on your computer; Claude and other online models write in the call's language directly. Change it with **Settings › Setup › Write in English first**, or `summary_via_english = "auto"` (the default), `"on"` or `"off"` in `config.toml`. With `summary_language = "auto"`, Wirenote tells the call's language from its most common words; when it cannot tell, it writes the notes directly.
+
 **Claude (optional).** Summaries are better, but call data is sent to Anthropic; see [PRIVACY.md](../PRIVACY.md) for the exact list. Check your employer's policy before using it for work calls. Choose Claude in **Settings** (it asks you to confirm), and paste your API key there, or:
 
 ```sh
@@ -163,7 +165,7 @@ wirenote reprocess 20261027-100000-chrome --summary
 
 ### Summary templates
 
-A template tells the summary what kind of meeting it is and adds sections to the note. Five come with Wirenote:
+A template tells the summary what kind of meeting it is and adds sections to the note. Eight come with Wirenote:
 
 | Template | Extra sections | Picked when the title has |
 | --- | --- | --- |
@@ -172,8 +174,15 @@ A template tells the summary what kind of meeting it is and adds sections to the
 | `standup` | Updates by person, Blockers | `standup`, `stand-up`, `daily`, `scrum` |
 | `interview` | What the candidate said about their experience, Questions the candidate asked, Follow-ups | `interview`, `screening`, `candidate` |
 | `lecture` | Key concepts, Terms and definitions, Books, papers and links mentioned | `lecture`, `seminar`, `class`, `webinar` |
+| `retrospective` | What went well, What did not go well, Ideas to try | `retro`, `retrospective`, `lessons learned` |
+| `project-sync` | Status by workstream, Risks and blockers, Upcoming milestones | `status`, `project sync`, `project update` |
+| `sales-call` | What the client needs, Concerns and objections, What was offered | `sales`, `discovery call`, `client call`, `customer call`, `prospect` |
 
-The interview template records only what was said. It does not rate, rank or judge the candidate.
+Every summary also has decisions, action items and open questions, so no template repeats them as a section: what a retrospective agreed to change is under decisions, and what each side of a sales call promised to do is under action items.
+
+When a title has words of two built-in templates, the one higher in this table wins: "Daily sync" gets `standup`, and "Client status call" gets `project-sync`. Loose words such as `sync`, `weekly` or `demo` alone pick nothing, so "Quick sync with Ana" stays `general`.
+
+The interview template records only what was said. It does not rate, rank or judge the candidate. The sales call template writes prices, terms and promises only as they were said, never adds a figure, and does not guess whether the deal will close. The retrospective template does not blame anyone.
 
 Wirenote picks the first of these that applies:
 
@@ -189,21 +198,21 @@ The title only selects a template. It is never given to the model as an instruct
 **Your own templates** are TOML files in `~/.config/wirenote/templates/`. The file name, without `.toml`, is the template's id. A file named like a built-in (`standup.toml`) replaces it.
 
 ```toml
-# ~/.config/wirenote/templates/sales-call.toml
-name = "Sales call"
-instructions = "A call with a customer or prospect. Keep to what each side said."
-titles = ["demo", "discovery call"]     # whole words in the meeting title that pick this template
+# ~/.config/wirenote/templates/design-review.toml
+name = "Design review"
+instructions = "A review of a design with the people who will build it. Keep to what each person said."
+titles = ["design review", "crit"]      # whole words in the meeting title that pick this template
 apps = ["zoom"]                         # optional: call apps that pick it
 
 [[section]]
-key = "needs"                           # a-z, 0-9 and _, starting with a letter, 32 characters at most
-title = "What the customer needs"       # the heading in the note
-hint = "needs and problems the customer described, one point each"   # tells the model what goes in
+key = "options"                         # a-z, 0-9 and _, starting with a letter, 32 characters at most
+title = "Options discussed"             # the heading in the note
+hint = "the design options that were discussed, one point each"   # tells the model what goes in
 
 [[section]]
-key = "objections"
-title = "Objections"
-hint = "concerns the customer raised, and how each was answered"
+key = "concerns"
+title = "Concerns"
+hint = "concerns people raised about the design, and how each was answered"
 ```
 
 A template has at most 6 sections and 2000 characters of instructions. A file that breaks a rule is skipped, and `wirenote doctor` and `wirenote templates` say which one and why.
@@ -270,6 +279,8 @@ Wirenote picks the fastest engine that suits your computer and your calls, unles
   The model downloads from Hugging Face on the first note. `wirenote doctor` tells you whether `whisper-cli` and the model are found.
 
 Every engine runs on your computer. The note's footer says which one made the transcript, and `wirenote doctor` says which one Automatic picks.
+
+Whisper sometimes writes words nobody said: on silence or music, a video ending like "Thanks for watching" or "Untertitel der Amara.org-Community", or one word or phrase over and over. Wirenote leaves these out of the transcript, whichever engine you use, in the note and in the live transcript. A word or short phrase said more than three times in a row, with short pauses between, keeps only its first copy. "Thank you", "Okay" and "no, no" stay.
 
 **Live transcript.** Turn on **Live transcript during calls** in **Settings › Setup** (or `live_transcript = true` in `config.toml`) to see what is said while you record, under your notes on the call page. Lines appear a few seconds after they are said, as "Me" and "Others"; the note's transcript afterwards is made from the whole call and names the speakers. It uses two CPU threads during the call. It never downloads a model during a call. It uses Parakeet's model, which is usually there already from your notes; if no model is there yet, the call page says "the live model downloads after your next note", and the calls after that show the transcript.
 

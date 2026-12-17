@@ -1,15 +1,72 @@
-# Wirenote
+<p align="center">
+  <img src="https://raw.githubusercontent.com/knowhrishi/wirenote/main/src/wirenote/ui/static/icon.svg" width="88" alt="Wirenote icon">
+</p>
 
-Private meeting notes for Linux: detects calls, records, transcribes and summarizes locally.
+<h1 align="center">Wirenote</h1>
 
-When an app starts using your microphone for a call, Wirenote asks whether to record. After the call it writes a Markdown note with a transcript, who said what, a summary, decisions and action items. By default nothing leaves your computer: transcription runs with [faster-whisper](https://github.com/SYSTRAN/faster-whisper), speakers are told apart with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and summaries come from a local model through [Ollama](https://ollama.com).
+<p align="center">
+  <b>Private meeting notes for Linux.</b><br>
+  It notices your calls, records them, and writes the notes on your own computer.<br>
+  No bot joins the call, no account, no cloud.
+</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/wirenote/"><img alt="PyPI" src="https://img.shields.io/pypi/v/wirenote"></a>
+  <a href="https://pypi.org/project/wirenote/"><img alt="Python 3.11 to 3.14" src="https://img.shields.io/pypi/pyversions/wirenote"></a>
+  <a href="https://github.com/knowhrishi/wirenote/blob/main/LICENSE"><img alt="License: AGPL-3.0-or-later" src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue"></a>
+  <a href="https://github.com/knowhrishi/wirenote/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/knowhrishi/wirenote/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Linux with PipeWire" src="https://img.shields.io/badge/Linux-PipeWire-1f8a5b">
+</p>
+
+When an app starts using your microphone for a call, Wirenote asks whether to record. After the call it writes a Markdown note with a transcript, who said what, a summary, decisions and action items. By default nothing leaves your computer: transcription runs with [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) or [Whisper](https://github.com/SYSTRAN/faster-whisper), speakers are told apart with [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), and summaries come from a local model through [Ollama](https://ollama.com).
 
 ![Wirenote's meetings app](https://raw.githubusercontent.com/knowhrishi/wirenote/main/docs/screenshot.png)
 
-- **Notices calls by itself.** It watches PipeWire for apps that open the mic: Jitsi or any web call in Chrome, Brave or Firefox, Discord, Rocket.Chat, and whatever you add to `apps.toml`. No bot joins your call.
-- **Two clean tracks.** Your mic and the system audio are recorded separately, so "Me" and the others are never mixed up.
-- **Notes you own.** Plain Markdown files in `~/Meetings`, plus a local web app to search calls, play back moments, name speakers, tick off action items and ask questions about past meetings.
-- **Private by default.** Files are readable only by you, the web app only by your user, and the cloud is opt-in. See [PRIVACY.md](https://github.com/knowhrishi/wirenote/blob/main/PRIVACY.md).
+## Why Wirenote
+
+- **Nothing to remember.** It watches PipeWire for apps that open the mic: Jitsi or any web call in Chrome, Brave or Firefox, Discord, Rocket.Chat, and whatever you add to `apps.toml`. You click **Record**, and the rest happens by itself.
+- **No bot in your call.** Nobody sees an extra participant. Wirenote records your own computer's audio.
+- **Your words stay with you.** Speech recognition, speaker separation and summaries run on your laptop. Sending anything to a cloud model is opt-in, and every call shows where its summary was made.
+- **Notes you own.** Plain Markdown files in `~/Meetings`, ready for Obsidian, git or grep. No database to export from.
+- **Free software, all of it.** AGPL-3.0-or-later, no account, no subscription, no telemetry. Speaker names, summary templates, Word and PDF export and every other feature are in the one free version.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/knowhrishi/wirenote/main/docs/images/how-it-works-dark.png">
+  <img alt="How Wirenote works: a call app opens the mic, Wirenote asks whether to record, records your mic and the others as two tracks, and after the call writes a transcript, tells speakers apart and summarizes with a local model into a Markdown note shown in the meetings app. Everything runs on your computer; only an opt-in cloud model gets transcript text, never audio." src="https://raw.githubusercontent.com/knowhrishi/wirenote/main/docs/images/how-it-works.png">
+</picture>
+
+Your mic and the system audio are recorded as separate tracks, so "Me" and the others are never mixed up. The note is written in the background after the call; a 30-minute call takes a few minutes on a laptop CPU.
+
+## Features
+
+**Recording**
+- Detects calls on PipeWire and asks before it records. Never records without your click.
+- Two clean tracks; follows your headset when you switch devices mid-call.
+- **Record a meeting** without a call app: a meeting room, a phone on speaker.
+- Copies a consent line to the clipboard for the call chat.
+
+**Transcripts**
+- Three speech engines: **Parakeet** (fast on a CPU, 25 European languages), **Whisper** (99 languages and your own vocabulary of names and terms), and **whisper.cpp** for a GPU, for example AMD or Intel through Vulkan.
+- Tells speakers apart, names them from the call or the calendar invite, and remembers voices you teach it.
+- Leaves out words Whisper makes up on silence, and loops of the same phrase.
+- Optional live transcript while you record.
+
+**Notes and summaries**
+- Summary, decisions, action items with owners and dates, and open questions, with links that jump to the moment.
+- **Templates** for standups, 1:1s, interviews, lectures, retrospectives, project syncs and sales calls, picked from the meeting title, or your own.
+- **Flag a moment** with `F` while you record, and the summary pays attention to it.
+- Your own notes, typed during the call, shape the summary.
+- Summaries by a local model through **Ollama**, any OpenAI-compatible server (LM Studio, llama.cpp, vLLM, OpenRouter), or Claude. Small local models write in English first and translate, for better notes in other languages.
+
+**The meetings app**
+- A local web app: search every call, play back moments, name speakers, tick off action items.
+- **Ask** questions about one call or all of them, with links to the moments.
+- **People:** a page per person with the calls you had together and the action items they own.
+- **Meeting prep:** 5 minutes before a meeting, what was said and agreed last time.
+- **Import** a recording from your phone or another app; **export** a call to Word or PDF; a follow-up email from the notes.
+- Calendars (ICS) for titles and invitees.
 
 ## Requirements
 

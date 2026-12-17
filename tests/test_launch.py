@@ -122,3 +122,12 @@ def test_ensure_ui_starts_nothing_when_a_server_answers(runtime, monkeypatch):
     monkeypatch.setattr(launch, "_spawn_ui", lambda: pytest.fail("spawned"))
     monkeypatch.setattr(launch, "_systemctl", lambda argv: pytest.fail("started"))
     assert launch.ensure_ui(8765) is False
+
+
+def test_no_test_opens_a_window_on_the_desktop(no_desktop_open):
+    import subprocess
+
+    launch._xdg_open("http://127.0.0.1:8765/login?code=x")
+    subprocess.Popen(["/usr/bin/xdg-open", "/tmp/note.md"])
+    assert no_desktop_open == [["http://127.0.0.1:8765/login?code=x"], ["/tmp/note.md"]]
+    assert subprocess.run(["true"]).returncode == 0          # other programs still run
