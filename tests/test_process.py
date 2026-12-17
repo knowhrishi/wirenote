@@ -68,6 +68,67 @@ def test_paragraphs_join_close_lines_of_one_speaker_in_time_order():
 
 # Summary -----------------------------------------------------------------------
 
+GERMAN = [Line("Me", i, i + 1, t) for i, t in enumerate([
+    "Ich denke, wir sollten das Release auf Freitag schieben, weil die Tests nicht fertig sind.",
+    "Das ist eine gute Idee, und ich kann die Dokumentation bis Donnerstag schreiben.",
+    "Wir müssen auch mit dem Kunden sprechen, dass die neue Version etwas später kommt.",
+    "Ja, das mache ich auf jeden Fall noch heute, und dann sehen wir weiter.",
+] * 2)]
+ENGLISH = [Line("Me", i, i + 1, t) for i, t in enumerate([
+    "I think we should move the release to Friday, because the tests are not done yet.",
+    "That is a good idea and I can write the documentation by Thursday for the team.",
+    "We also have to tell the customer that the new version will come a bit later.",
+    "Yes, I will do that today, and then we will see what happens with the rest.",
+] * 2)]
+DEUTSCH = {**GOOD, "title": "Release-Planung", "summary": ["Das 2.0-Release geplant."],
+           "decisions": ["Am Freitag ausliefern."],
+           "action_items": [{"owner": "Me", "task": "Changelog schicken", "due": "Donnerstag"}],
+           "open_questions": ["Wer testet auf Firefox?"]}
+
+
+class LocalBackend(FakeBackend):
+    local = ("127.0.0.1", "127.0.0.1", 11434)     # what pin_local gives for a server on this computer
+
+
+def test_the_language_of_a_transcript_is_guessed_from_common_words():
+    from wirenote.process.summarize import guess_language
+
+    assert guess_language(" ".join(l.text for l in GERMAN)) == "German"
+    assert guess_language(" ".join(l.text for l in ENGLISH)) == "English"
+    assert guess_language("Ja. Okay. Thanks.") is None          # too little to tell
+
+
+def test_a_local_model_writes_in_english_then_translates():
+    backend = LocalBackend([GOOD, DEUTSCH])
+    s = summarize(GERMAN, backend, 900, "auto", via_english="auto")
+    assert len(backend.calls) == 2
+    assert "in English" in backend.calls[0][0]
+    system, user, schema = backend.calls[1]
+    assert "into German" in system and json.loads(user)["title"] == "Release planning"
+    assert schema is FINAL_SCHEMA
+    assert s.title == "Release-Planung" and s.action_items[0].task == "Changelog schicken"
+
+
+def test_writing_in_english_first_is_skipped_when_it_cannot_help():
+    for backend, lines, language, mode in [
+            (FakeBackend(), GERMAN, "auto", "auto"),       # an online model writes German well
+            (LocalBackend(), ENGLISH, "auto", "auto"),     # the notes are English anyway
+            (LocalBackend(), GERMAN, "English", "auto"),   # asked for English
+            (LocalBackend(), GERMAN, "auto", "off")]:      # turned off
+        summarize(lines, backend, 900, language, via_english=mode)
+        assert len(backend.calls) == 1, (lines[0].text, language, mode)
+    backend = FakeBackend([GOOD, DEUTSCH])                 # "on" also for an online model
+    assert summarize(GERMAN, backend, 900, "German", via_english="on").title == "Release-Planung"
+
+
+def test_a_failed_or_lossy_translation_keeps_the_english_notes():
+    lossy = {**DEUTSCH, "action_items": []}
+    for reply in ([SummaryError("model gone"), SummaryError("model gone")], [lossy]):
+        backend = LocalBackend([GOOD, *reply])
+        s = summarize(GERMAN, backend, 900, "auto", via_english="auto")
+        assert s.title == "Release planning" and s.action_items[0].task == "Send the changelog"
+
+
 def test_short_call_is_one_request_with_title():
     backend = FakeBackend()
     s = summarize([Line("Me", 0, 5, "hello")], backend, 900, "auto", context="Call in Chrome")
@@ -643,6 +704,28 @@ def test_a_server_without_json_schemas_gets_the_schema_in_the_prompt(monkeypatch
     retry = sent[1][2]
     assert "response_format" not in retry and '"required"' in retry["messages"][0]["content"]
     assert "Authorization" not in sent[0][1]
+
+
+def test_a_reasoning_model_s_thinking_is_left_out(monkeypatch):
+    from wirenote.process.summarize import OpenAIBackend
+
+    answer = json.dumps(GOOD)
+    replies = [
+        f"<think>\nThe user wants JSON. {{not this}}\n</think>\n\n{answer}",
+        f"<THINKING>First I list the decisions.</THINKING>```json\n{answer}\n```",
+        f"Here is the summary you asked for:\n{answer}\nI hope this helps.",
+    ]
+    for reply in replies:
+        fake_api(monkeypatch, [400, reply])
+        api = OpenAIBackend("http://127.0.0.1:1234/v1", "qwen3-8b")
+        assert api.complete_json("sys", "u", FINAL_SCHEMA)["title"] == "Release planning", reply
+
+
+def test_an_answer_cut_off_while_thinking_is_still_unusable():
+    from wirenote.process.summarize import _parse_json
+
+    with pytest.raises(ValueError):
+        _parse_json('<think>Maybe {"title": "x"} would')
 
 
 def test_api_addresses_and_keys_are_checked(monkeypatch):
