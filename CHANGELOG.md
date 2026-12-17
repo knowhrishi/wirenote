@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-17
+
 ### Added
 
 - Summary templates. A standup now gets "Updates by person" and "Blockers", a 1:1 gets "Feedback" and "Topics for next time", an interview gets what the candidate said, their questions and follow-ups (it never rates the candidate), a lecture gets key concepts, terms and references, a retrospective gets what went well, what did not and ideas to try, a project status meeting gets status by workstream, risks and blockers and upcoming milestones, and a sales or client call gets the client's needs, their concerns and what was offered (only prices and promises that were actually said). Wirenote picks one from the calendar event's title, or you choose: "Summary template…" in the call page's menu, `wirenote reprocess ID --summary --template standup`, or a default in Settings › Setup. You can keep a choice for every meeting in a calendar series, and stop it again from the same dialog; `--template auto` goes back to the automatic choice. Write your own as a file in `~/.config/wirenote/templates/`; its title words win over the built-in ones. See "Summary templates" in docs/usage.md. `wirenote templates` lists them.
@@ -93,6 +95,7 @@ First public release. Runs on Linux (x86_64 and ARM64) with PipeWire and Python 
 - Calendar feeds are limited and must use https; untrusted text is escaped in notifications and notes.
 - Logs leave out room names, note paths and speaker names; model downloads are pinned.
 
+[0.4.0]: https://github.com/knowhrishi/wirenote/releases/tag/v0.4.0
 [0.3.1]: https://github.com/knowhrishi/wirenote/releases/tag/v0.3.1
 [0.3.0]: https://github.com/knowhrishi/wirenote/releases/tag/v0.3.0
 [0.2.0]: https://github.com/knowhrishi/wirenote/releases/tag/v0.2.0
