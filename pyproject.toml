@@ -4,7 +4,7 @@ version = "0.3.1"
 description = "Private meeting notes for Linux: detects calls, records, transcribes and summarizes locally."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD_PARTY.md"]
 authors = [{name = "Hrishikesh Jadhav"}]
 requires-python = ">=3.11,<3.15"
 keywords = ["meeting notes", "transcription", "whisper", "pipewire", "linux", "privacy"]

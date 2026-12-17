@@ -73,3 +73,13 @@ def test_privacy_lists_the_update_check_disclosure():
     from wirenote.ui.data import UPDATE_DISCLOSURE
 
     assert UPDATE_DISCLOSURE in " ".join((REPO / "PRIVACY.md").read_text().split())
+
+
+def test_third_party_keeps_the_meetily_notice_and_ships_in_the_wheel():
+    # MIT asks for the copyright and permission notice in every copy that has the
+    # adapted parts, the wheel included; see THIRD_PARTY.md › Adapted from other projects.
+    text = (REPO / "THIRD_PARTY.md").read_text()
+    assert "Copyright (c) 2024 Zackriya Solutions" in text
+    assert "Permission is hereby granted, free of charge" in text
+    assert '"THIRD_PARTY.md"' in next(l for l in (REPO / "pyproject.toml").read_text().splitlines()
+                                       if l.startswith("license-files"))
