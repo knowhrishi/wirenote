@@ -14,6 +14,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 
 - Summaries from a reasoning model, such as Qwen3 or DeepSeek-R1 in LM Studio, llama.cpp or OpenRouter, no longer fail with "returned unusable JSON". Wirenote now leaves out the model's thinking and any words around the answer.
+- A call where one person talked for more than about two minutes without a break never got a transcript. Processing failed three times with "Non-zero status code returned while running Where node". It works now. What you need to do: after the update, click "Transcribe again" on the call, or run `wirenote reprocess ID`.
 
 ## [0.3.1] - 2026-10-27
 
