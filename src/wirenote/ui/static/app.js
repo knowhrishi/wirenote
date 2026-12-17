@@ -763,6 +763,7 @@ function templateDialog(c) {
   ok.onclick = () => { close(); requeue(true, null, { template: select.value, series: series.checked && !seriesRow.hidden }); };
 }
 
+const VIA_ENGLISH = [["auto", "Automatic (for a model on this laptop)"], ["on", "Always"], ["off", "Never"]];
 const ENGINES = [["auto", "Automatic (the fastest that fits)"], ["whisper", "Whisper"], ["parakeet", "Parakeet (faster on a CPU)"], ["whisper.cpp", "whisper.cpp (GPU, if installed)"]];
 
 // Transcribe one call again, with another engine, model or language (docs/dev/engines-design.md).
@@ -1403,6 +1404,7 @@ function setupCard(s) {
     ollama_model: text("ollama_model"), anthropic_model: text("anthropic_model"),
     openai_url: text("openai_url", "https://openrouter.ai/api/v1"), openai_model: text("openai_model"),
     summary_language: text("summary_language", "auto"),
+    summary_via_english: h("select", {}, VIA_ENGLISH.map(([v, label]) => h("option", { value: v, selected: v === e.summary_via_english }, label))),
     default_template: h("select", {}, [...(s.templates || []).map((t) => h("option", { value: t.id, selected: t.id === e.default_template }, t.name)),
       ...((s.templates || []).some((t) => t.id === e.default_template) ? [] : [h("option", { value: e.default_template, selected: true }, `${e.default_template} (missing)`)])]),
     whisper_model: text("whisper_model"), whisper_language: text("whisper_language", "auto"),
@@ -1473,6 +1475,7 @@ function setupCard(s) {
     field("Summaries and Ask", backend, "Ollama, Off, and an API server on this laptop keep everything here."),
     ollamaRow, claudeRow, keyBox, openaiRows, openaiKeyBox,
     field("Summary language", inputs.summary_language, "auto: the language of the call, or e.g. English, German."),
+    field("Write in English first", inputs.summary_via_english, "Small models write better notes in English. For notes in another language, Wirenote writes them in English and then translates them. Automatic does this only for a model on this laptop."),
     field("Default summary template", inputs.default_template, "For calls whose title and app match no template. Your own templates are files in ~/.config/wirenote/templates; see docs/usage.md."),
     field("Whisper model", inputs.whisper_model, "e.g. large-v3-turbo, medium, small."),
     field("Call language", inputs.whisper_language, "auto, or a code like en, de."),

@@ -60,6 +60,8 @@ To use another model, `ollama pull <model>` and set it in **Settings**. `contrib
 
 **Little free memory.** `qwen3:4b` needs about 3.5 GB of free memory. If there is not enough, Wirenote waits up to 5 minutes for it instead of letting the kernel stop Ollama or another program. If the summary still fails, or Ollama stops in the middle, you get the note with the transcript, and Wirenote tries the summary again a few minutes later, up to three times. `contrib/ollama.service` also halves the memory Ollama needs to hold the transcript while it reads it (`OLLAMA_KV_CACHE_TYPE=q8_0`). On a computer with 8 GB of memory or less, `qwen3:1.7b` needs about 2 GB; its summaries are a little weaker.
 
+**Notes in another language.** Small local models such as `qwen3:4b` write much better notes in English than in German or French. So when a call's notes are meant for another language, Wirenote writes them in English first and then has the same model translate them: one extra request. If the translation fails or loses an item, you get the English notes instead of none. This happens only for a model on your computer; Claude and other online models write in the call's language directly. Change it with **Settings › Setup › Write in English first**, or `summary_via_english = "auto"` (the default), `"on"` or `"off"` in `config.toml`. With `summary_language = "auto"`, Wirenote tells the call's language from its most common words; when it cannot tell, it writes the notes directly.
+
 **Claude (optional).** Summaries are better, but call data is sent to Anthropic; see [PRIVACY.md](../PRIVACY.md) for the exact list. Check your employer's policy before using it for work calls. Choose Claude in **Settings** (it asks you to confirm), and paste your API key there, or:
 
 ```sh
