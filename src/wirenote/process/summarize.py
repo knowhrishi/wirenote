@@ -536,11 +536,23 @@ def _ask(backend: Backend, system: str, user: str, schema: dict) -> dict:
     raise SummaryError(f"{backend.name} returned unusable JSON twice: {last}")
 
 
+# Reasoning models (Qwen3, DeepSeek-R1, QwQ and others behind LM Studio, llama-server or
+# OpenRouter) put their thinking before the answer when the schema has to go in the prompt.
+_REASONING = re.compile(r"<(think|thinking|reasoning)>.*?(</\1>|\Z)", re.DOTALL | re.IGNORECASE)
+
+
 def _parse_json(text: str) -> dict:
-    text = text.strip()
+    text = _REASONING.sub("", text).strip()
     if text.startswith("```"):          # a model that wraps its JSON in a code block
         text = text.split("\n", 1)[-1].rsplit("```", 1)[0]
-    data = json.loads(text)
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        # "Here is the summary: {...}": take the outermost object, if there is one.
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            raise
+        data = json.loads(text[start:end + 1])
     if not isinstance(data, dict):
         raise ValueError("expected a JSON object")
     return data

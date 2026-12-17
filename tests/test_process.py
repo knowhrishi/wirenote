@@ -706,6 +706,28 @@ def test_a_server_without_json_schemas_gets_the_schema_in_the_prompt(monkeypatch
     assert "Authorization" not in sent[0][1]
 
 
+def test_a_reasoning_model_s_thinking_is_left_out(monkeypatch):
+    from wirenote.process.summarize import OpenAIBackend
+
+    answer = json.dumps(GOOD)
+    replies = [
+        f"<think>\nThe user wants JSON. {{not this}}\n</think>\n\n{answer}",
+        f"<THINKING>First I list the decisions.</THINKING>```json\n{answer}\n```",
+        f"Here is the summary you asked for:\n{answer}\nI hope this helps.",
+    ]
+    for reply in replies:
+        fake_api(monkeypatch, [400, reply])
+        api = OpenAIBackend("http://127.0.0.1:1234/v1", "qwen3-8b")
+        assert api.complete_json("sys", "u", FINAL_SCHEMA)["title"] == "Release planning", reply
+
+
+def test_an_answer_cut_off_while_thinking_is_still_unusable():
+    from wirenote.process.summarize import _parse_json
+
+    with pytest.raises(ValueError):
+        _parse_json('<think>Maybe {"title": "x"} would')
+
+
 def test_api_addresses_and_keys_are_checked(monkeypatch):
     import os
 

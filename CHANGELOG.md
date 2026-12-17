@@ -15,6 +15,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - Notes in German, French or another language are better with a local model. A small model like `qwen3:4b` now writes the notes in English and then translates them, which takes one extra request. Online models such as Claude are not affected. If you prefer the old way, choose Never under **Settings › Setup › Write in English first**.
 
+### Fixed
+
+- Summaries from a reasoning model, such as Qwen3 or DeepSeek-R1 in LM Studio, llama.cpp or OpenRouter, no longer fail with "returned unusable JSON". Wirenote now leaves out the model's thinking and any words around the answer.
+- A call where one person talked for more than about two minutes without a break never got a transcript. Processing failed three times with "Non-zero status code returned while running Where node". It works now. What you need to do: after the update, click "Transcribe again" on the call, or run `wirenote reprocess ID`.
+
 ## [0.3.1] - 2026-10-27
 
 ### Fixed
