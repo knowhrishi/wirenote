@@ -86,3 +86,12 @@ def test_daemon_open_note_falls_back_to_markdown(runtime, monkeypatch):
     fake = type("D", (), {"settings": type("S", (), {"ui_port": 8765})(), "log": Log()})()
     Daemon._open_note(fake, "20261027-100000-chrome", "/notes/x.md")
     assert opened == ["/notes/x.md"]
+
+
+def test_no_test_opens_a_window_on_the_desktop(no_desktop_open):
+    import subprocess
+
+    launch._xdg_open("http://127.0.0.1:8765/login?code=x")
+    subprocess.Popen(["/usr/bin/xdg-open", "/tmp/note.md"])
+    assert no_desktop_open == [["http://127.0.0.1:8765/login?code=x"], ["/tmp/note.md"]]
+    assert subprocess.run(["true"]).returncode == 0          # other programs still run
