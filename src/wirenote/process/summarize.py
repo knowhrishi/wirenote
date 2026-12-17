@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import re
 import socket
 import time
 import urllib.error
@@ -417,14 +418,82 @@ def system_prompt(language: str, t: Template) -> str:
     return system + "".join(f"\n- sections.{s.key}: {s.hint}" for s in t.sections)
 
 
+# docs/dev/PLAN.md › Defaults › Summary via English. Small local models write much better
+# notes in English than in other languages, so for those the notes are written in English
+# first and then translated.
+TRANSLATE = """Translate the text values of this JSON object into {language}. Keep every \
+key, the order and the number of items, names, "Me", "Others", numbers and dates exactly \
+as they are. Answer with the same JSON structure."""
+
+# A few very common words per language: enough to tell the language of a call transcript,
+# which runs to hundreds of words, without a language-detection dependency.
+_COMMON_WORDS = {
+    "English": "the and is to of that it you we this with for not have are was but what".split(),
+    "German": "der die und ist das nicht ich wir sie es mit auf ein eine zu den auch dass".split(),
+    "French": "le la les et est que pas je nous vous une des pour dans ce qui avec sur".split(),
+    "Spanish": "el los las y es que no una por para con lo pero como más este esta".split(),
+    "Italian": "il che non di un una per con sono del della gli anche come questo".split(),
+    "Dutch": "het en een is dat niet ik we van met voor op ook zijn maar wat".split(),
+    "Portuguese": "os as que não um uma para com é do da mas como mais isso".split(),
+}
+GUESS_MIN_HITS = 20       # common words needed before a guess is made
+GUESS_MARGIN = 1.5        # the best language needs this many times the runner-up's hits
+
+
+def guess_language(text: str) -> str | None:
+    """The language of a transcript, by its most common words; None when unsure."""
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    sets = {lang: set(ws) for lang, ws in _COMMON_WORDS.items()}
+    hits = sorted(((sum(w in s for w in words), lang) for lang, s in sets.items()), reverse=True)
+    (best, lang), (second, _) = hits[0], hits[1]
+    if best < GUESS_MIN_HITS or best < GUESS_MARGIN * second:
+        return None
+    return lang
+
+
+def _is_english(language: str) -> bool:
+    return language.strip().lower() in ("en", "english") or language.lower().startswith("en-")
+
+
 def summarize(lines: list[Line], backend: Backend, chunk_s: float, language: str,
               context: str = "", names: dict[str, str] | None = None,
               template: Template = BUILTIN["general"],
-              flagged: Callable[[float, float], str] | None = None) -> Summary:
+              flagged: Callable[[float, float], str] | None = None,
+              via_english: str = "off") -> Summary:
     """flagged(lo, hi) gives the context about moments flagged from lo up to hi: each part
-    of a long call gets the flags in its own time span, the final request all of them."""
+    of a long call gets the flags in its own time span, the final request all of them.
+
+    via_english "on", or "auto" with a model on this computer, writes the notes in English
+    and then translates them, when they are meant for another language."""
     if not lines:
         raise SummaryError("empty transcript")
+    target = language if language != "auto" else guess_language(" ".join(l.text for l in lines[:400]))
+    english_first = (via_english == "on" or (via_english == "auto" and getattr(backend, "local", None)))
+    if english_first and target and not _is_english(target):
+        data = _notes(lines, backend, chunk_s, "English", context, names, template, flagged)
+        return _to_summary(_translated(backend, data, target, template), template)
+    return _to_summary(_notes(lines, backend, chunk_s, language, context, names, template, flagged),
+                       template)
+
+
+def _translated(backend: Backend, data: dict, language: str, template: Template) -> dict:
+    """The notes in another language; the English ones if the translation fails or loses
+    items, because notes in English beat no notes."""
+    schema = final_schema(template)
+    try:
+        out = _ask(backend, TRANSLATE.format(language=language),
+                   json.dumps(data, ensure_ascii=False), schema)
+    except SummaryError:
+        return data
+    for key, value in data.items():
+        if isinstance(value, list) and len(out.get(key) or []) != len(value):
+            return data
+    return out
+
+
+def _notes(lines: list[Line], backend: Backend, chunk_s: float, language: str, context: str,
+           names: dict[str, str] | None, template: Template,
+           flagged: Callable[[float, float], str] | None) -> dict:
     system = system_prompt(language, template)
     inf = float("inf")
 
@@ -434,9 +503,8 @@ def summarize(lines: list[Line], backend: Backend, chunk_s: float, language: str
 
     parts = chunks(lines, chunk_s)
     if len(parts) == 1:
-        data = _ask(backend, system + TITLE_FIELD,
+        return _ask(backend, system + TITLE_FIELD,
                     f"{head(-inf, inf)}Transcript:\n{as_text(lines, names)}", final_schema(template))
-        return _to_summary(data, template)
     notes = []
     for i, part in enumerate(parts, 1):
         lo = part[0].start if i > 1 else -inf
@@ -446,7 +514,7 @@ def summarize(lines: list[Line], backend: Backend, chunk_s: float, language: str
     combine = COMBINE + (COMBINE_SECTIONS if template.sections else "")
     user = f"{head(-inf, inf)}{combine}\n\n" + "\n\n".join(
         f"Part {i}:\n{json.dumps(n, ensure_ascii=False)}" for i, n in enumerate(notes, 1))
-    return _to_summary(_ask(backend, system + TITLE_FIELD, user, final_schema(template)), template)
+    return _ask(backend, system + TITLE_FIELD, user, final_schema(template))
 
 
 def _ask(backend: Backend, system: str, user: str, schema: dict) -> dict:
@@ -468,11 +536,23 @@ def _ask(backend: Backend, system: str, user: str, schema: dict) -> dict:
     raise SummaryError(f"{backend.name} returned unusable JSON twice: {last}")
 
 
+# Reasoning models (Qwen3, DeepSeek-R1, QwQ and others behind LM Studio, llama-server or
+# OpenRouter) put their thinking before the answer when the schema has to go in the prompt.
+_REASONING = re.compile(r"<(think|thinking|reasoning)>.*?(</\1>|\Z)", re.DOTALL | re.IGNORECASE)
+
+
 def _parse_json(text: str) -> dict:
-    text = text.strip()
+    text = _REASONING.sub("", text).strip()
     if text.startswith("```"):          # a model that wraps its JSON in a code block
         text = text.split("\n", 1)[-1].rsplit("```", 1)[0]
-    data = json.loads(text)
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        # "Here is the summary: {...}": take the outermost object, if there is one.
+        start, end = text.find("{"), text.rfind("}")
+        if start < 0 or end <= start:
+            raise
+        data = json.loads(text[start:end + 1])
     if not isinstance(data, dict):
         raise ValueError("expected a JSON object")
     return data

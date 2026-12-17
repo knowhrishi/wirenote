@@ -3,7 +3,8 @@
 """Transcribe each recorded segment (docs/dev/PLAN.md › Processing, step 1).
 
 The speech engine (process/engines.py: by default Parakeet or faster-whisper, whichever
-fits; or whisper.cpp) turns the audio into timed words; everything after that is the same.
+fits; or whisper.cpp) turns the audio into timed words; words an engine made up on silence
+or in a loop are dropped (process/cleanup.py); everything after that is the same.
 Samples are decoded here (16 kHz mono s16 from pw-record) because faster-whisper's
 own decoder breaks with the installed PyAV.
 
@@ -18,6 +19,7 @@ from pathlib import Path
 
 from ..capture import wav
 from ..config.settings import Settings
+from .cleanup import clean
 from .engines import make_engine
 from .merge import Line
 from .speakers import Diarizer, SpeakerBook, assign_sentence, fold_short_speakers, sentences
@@ -50,7 +52,12 @@ class Transcriber:
         run = {"file": path.name, "engine": self.engine.name, "language": heard.language,
                "language_probability": heard.language_probability,
                "audio_s": round(len(audio) / 16000, 1), "speech_s": heard.speech_s}
-        words = heard.words
+        cleaned = clean(heard.words)
+        words = cleaned.words
+        if cleaned.dropped:
+            run["dropped_words"] = cleaned.dropped
+            log(f"{path.name}: dropped {cleaned.dropped} word(s) the speech engine made up "
+                "(loops, video outros)")
         text = lambda ws: "".join(w.text for w in ws).strip()  # noqa: E731
         line = lambda who, ws: Line(who, round(offset_s + ws[0].start, 2),  # noqa: E731
                                     round(offset_s + ws[-1].end, 2), text(ws))

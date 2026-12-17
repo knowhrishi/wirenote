@@ -161,6 +161,19 @@ def test_live_writes_lines_and_drops_the_echo_of_the_far_side(tmp_path):
     assert lines(rec)[1]["start"] == pytest.approx(3.5)
 
 
+def test_live_leaves_out_what_the_engine_made_up_on_silence(tmp_path):
+    segs = [seg("mic", "mic-000.wav"), seg("system", "system-000.wav")]
+    rec = make_rec(tmp_path, segs)
+    engine = SaysWhatItHears({0.5: ["Thanks", "for", "watching."], 0.3: ["We", "ship", "Friday."]})
+    live = Live(rec, Settings(), engine, clock=lambda: 0.0)
+    for level in (0.5, 0.3):
+        append(rec / "system-000.wav", np.concatenate([tone(2.5, level), silence(1.0)]))
+        append(rec / "mic-000.wav", silence(3.5))
+        live.step()
+    live.close()
+    assert [(l["speaker"], l["text"]) for l in lines(rec)] == [("Others", "We ship Friday.")]
+
+
 def test_a_mic_line_waits_for_the_system_track_but_not_forever(tmp_path):
     segs = [seg("mic", "mic-000.wav"), seg("system", "system-000.wav")]
     rec = make_rec(tmp_path, segs)
