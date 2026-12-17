@@ -4,11 +4,16 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 
+import pytest
+
 from wirenote.process.jobs import Jobs
-from wirenote.process.templates import (BUILTIN, Template, load_templates, pick, remember_series,
-                                        scan, series_templates)
+from wirenote.process.summarize import FINAL_SCHEMA, system_prompt
+from wirenote.process.templates import (BUILTIN, KEY, MAX_INSTRUCTIONS, MAX_SECTIONS, TEMPLATE_ID,
+                                        Template, load_templates, parse_template, pick,
+                                        remember_series, scan, series_templates)
 from wirenote.process.worker import run_job
 
 from test_process import (SectionsBackend, FakeTranscriber, make_recording, no_voices,
@@ -48,6 +53,58 @@ def test_title_match_is_whole_word_casefolded():
     # Words too loose to pick a template (plan decision): neither is a 1:1 or a lecture.
     assert pick(cal("Team check-in"), ts, {}, "general").id == "general"
     assert pick(cal("Quick talk about budget"), ts, {}, "general").id == "general"
+
+
+@pytest.mark.parametrize("id_", ["retrospective", "project-sync", "sales-call"])
+def test_new_builtins_are_valid_and_add_no_standard_fields(id_):
+    t = BUILTIN[id_]
+    assert TEMPLATE_ID.match(t.id) and t.name and t.instructions and t.titles
+    assert 1 <= len(t.sections) <= MAX_SECTIONS and len(t.instructions) <= MAX_INSTRUCTIONS
+    assert all(KEY.match(s.key) and s.title and s.hint for s in t.sections)
+    # Decisions and action items are already fields of every summary; a section must not repeat them.
+    assert not {s.key for s in t.sections} & set(FINAL_SCHEMA["properties"])
+    # Written out as a template file, it reads back the same, so it keeps every file rule.
+    sections = "".join(f"[[section]]\nkey = {json.dumps(s.key)}\ntitle = {json.dumps(s.title)}\n"
+                       f"hint = {json.dumps(s.hint)}\n" for s in t.sections)
+    text = (f"name = {json.dumps(t.name)}\ninstructions = {json.dumps(t.instructions)}\n"
+            f"titles = {json.dumps(list(t.titles))}\n{sections}")
+    assert parse_template(id_, text) == t
+
+
+def test_sales_call_keeps_to_what_was_said():
+    system = system_prompt("auto", BUILTIN["sales-call"])
+    assert "Meeting type: Sales call." in system and "sections.objections" in system
+    assert "never add a price" in system
+
+
+def test_new_builtins_are_picked_by_title_and_old_picks_stay():
+    ts = dict(BUILTIN)
+    cal = lambda title: {"app": "chrome", "calendar": {"title": title}}    # noqa: E731
+    picks = {
+        "Sprint 14 retro": "retrospective",
+        "Retrospective: spring launch": "retrospective",
+        "Lessons learned from the outage": "retrospective",
+        "Project Falcon status update": "project-sync",
+        "Weekly status": "project-sync",
+        "Northwind project sync": "project-sync",
+        "Discovery call with Northwind Traders": "sales-call",
+        "Acme customer call": "sales-call",
+        "Sales demo for Contoso": "sales-call",
+        # A status call with a client is about the project: project sync comes first.
+        "Client status call": "project-sync",
+        # Words other templates have keep picking them.
+        "Daily sync": "standup",
+        "Weekly 1:1 with Ana": "one-on-one",
+        "Interview with a candidate": "interview",
+        "Customer interview": "interview",
+        "Intro to databases lecture": "lecture",
+        # Too loose to pick anything: a chat, an internal demo, a planning meeting.
+        "Quick sync with Ana": "general",
+        "Sprint demo": "general",
+        "Weekly planning": "general",
+        "Team check-in": "general",
+    }
+    assert {title: pick(cal(title), ts, {}, "general").id for title in picks} == picks
 
 
 def test_a_custom_template_wins_a_title_word_over_a_builtin(tmp_path):
@@ -120,6 +177,7 @@ def test_cli_lists_templates_and_reprocess_sets_one(tmp_path, capsys):
     assert main(["templates"]) == 0
     out = capsys.readouterr().out
     assert "standup" in out and "built-in" in out and "huddle" in out and "file" in out
+    assert all(id_ in out for id_ in ("retrospective", "project-sync", "sales-call"))
     assert "skipped bad.toml: not valid TOML" in out
 
     rec = make_recording(tmp_path)

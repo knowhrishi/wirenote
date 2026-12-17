@@ -94,7 +94,7 @@ wirenote reprocess 20261027-100000-chrome --summary
 
 ### Summary templates
 
-A template tells the summary what kind of meeting it is and adds sections to the note. Five come with Wirenote:
+A template tells the summary what kind of meeting it is and adds sections to the note. Eight come with Wirenote:
 
 | Template | Extra sections | Picked when the title has |
 | --- | --- | --- |
@@ -103,8 +103,15 @@ A template tells the summary what kind of meeting it is and adds sections to the
 | `standup` | Updates by person, Blockers | `standup`, `stand-up`, `daily`, `scrum` |
 | `interview` | What the candidate said about their experience, Questions the candidate asked, Follow-ups | `interview`, `screening`, `candidate` |
 | `lecture` | Key concepts, Terms and definitions, Books, papers and links mentioned | `lecture`, `seminar`, `class`, `webinar` |
+| `retrospective` | What went well, What did not go well, Ideas to try | `retro`, `retrospective`, `lessons learned` |
+| `project-sync` | Status by workstream, Risks and blockers, Upcoming milestones | `status`, `project sync`, `project update` |
+| `sales-call` | What the client needs, Concerns and objections, What was offered | `sales`, `discovery call`, `client call`, `customer call`, `prospect` |
 
-The interview template records only what was said. It does not rate, rank or judge the candidate.
+Every summary also has decisions, action items and open questions, so no template repeats them as a section: what a retrospective agreed to change is under decisions, and what each side of a sales call promised to do is under action items.
+
+When a title has words of two built-in templates, the one higher in this table wins: "Daily sync" gets `standup`, and "Client status call" gets `project-sync`. Loose words such as `sync`, `weekly` or `demo` alone pick nothing, so "Quick sync with Ana" stays `general`.
+
+The interview template records only what was said. It does not rate, rank or judge the candidate. The sales call template writes prices, terms and promises only as they were said, never adds a figure, and does not guess whether the deal will close. The retrospective template does not blame anyone.
 
 Wirenote picks the first of these that applies:
 
@@ -120,21 +127,21 @@ The title only selects a template. It is never given to the model as an instruct
 **Your own templates** are TOML files in `~/.config/wirenote/templates/`. The file name, without `.toml`, is the template's id. A file named like a built-in (`standup.toml`) replaces it.
 
 ```toml
-# ~/.config/wirenote/templates/sales-call.toml
-name = "Sales call"
-instructions = "A call with a customer or prospect. Keep to what each side said."
-titles = ["demo", "discovery call"]     # whole words in the meeting title that pick this template
+# ~/.config/wirenote/templates/design-review.toml
+name = "Design review"
+instructions = "A review of a design with the people who will build it. Keep to what each person said."
+titles = ["design review", "crit"]      # whole words in the meeting title that pick this template
 apps = ["zoom"]                         # optional: call apps that pick it
 
 [[section]]
-key = "needs"                           # a-z, 0-9 and _, starting with a letter, 32 characters at most
-title = "What the customer needs"       # the heading in the note
-hint = "needs and problems the customer described, one point each"   # tells the model what goes in
+key = "options"                         # a-z, 0-9 and _, starting with a letter, 32 characters at most
+title = "Options discussed"             # the heading in the note
+hint = "the design options that were discussed, one point each"   # tells the model what goes in
 
 [[section]]
-key = "objections"
-title = "Objections"
-hint = "concerns the customer raised, and how each was answered"
+key = "concerns"
+title = "Concerns"
+hint = "concerns people raised about the design, and how each was answered"
 ```
 
 A template has at most 6 sections and 2000 characters of instructions. A file that breaks a rule is skipped, and `wirenote doctor` and `wirenote templates` say which one and why.
