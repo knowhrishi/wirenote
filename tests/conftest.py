@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -88,6 +90,39 @@ def private_home(tmp_path_factory, monkeypatch):
         (home / sub).mkdir(parents=True, mode=0o700)
         monkeypatch.setenv(var, str(home / sub))
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+
+
+# Programs that show something on the developer's desktop. With their own Wirenote UI
+# running, a test that stops a recording would open a real browser at a login link.
+DESKTOP_OPENERS = ("xdg-open", "gio", "kde-open", "kde-open5", "gnome-open")
+
+
+class _Opened:
+    returncode = 0
+    pid = 0
+
+    def poll(self):
+        return 0
+
+    def wait(self, timeout=None):
+        return 0
+
+
+@pytest.fixture(autouse=True)
+def no_desktop_open(monkeypatch):
+    """Lists what a test opened with xdg-open and the like, instead of opening it. Any
+    other program still runs."""
+    real, opened = subprocess.Popen, []
+
+    def popen(args, *a, **k):
+        argv = [args] if isinstance(args, (str, bytes, os.PathLike)) else list(args)
+        if argv and os.path.basename(os.fsdecode(argv[0])) in DESKTOP_OPENERS:
+            opened.append([os.fsdecode(x) for x in argv[1:]])
+            return _Opened()
+        return real(args, *a, **k)
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    return opened
 
 
 @pytest.fixture
