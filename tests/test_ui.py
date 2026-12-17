@@ -142,6 +142,14 @@ def test_default_template_is_a_setting_with_a_known_value(store, monkeypatch):
         st.update_settings({"default_template": "nope"}, False)
 
 
+def test_writing_in_english_first_is_a_setting_with_three_values(store, monkeypatch):
+    st, _ = store
+    monkeypatch.setattr(data_mod, "poke_daemon", lambda *_a: None)
+    assert st.update_settings({"summary_via_english": "off"}, False)["editable"]["summary_via_english"] == "off"
+    with pytest.raises(Invalid, match="summary_via_english"):
+        st.update_settings({"summary_via_english": "sometimes"}, False)
+
+
 def test_ask_cites_timestamps_and_keeps_history(store, monkeypatch):
     st, rec_id = store
     backend = FakeBackend([{"answer": "Friday.", "citations": ["00:00:01", "bogus"]}])
