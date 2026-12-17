@@ -11,6 +11,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - People: a page per person in the meetings app (**People** in the sidebar). It lists the calls you had with them, how long they spoke, their email addresses from the calendar and the action items assigned to them. Names under a call's title and on its speakers open the page. If one person appears under two names, "Same person as…" puts them together; your recordings stay as they are. See "People" in docs/usage.md.
 - Meeting prep: 5 minutes before a meeting you have had calls about, a banner shows the last summary's first point and how many action items are still open. "Open prep" opens a page with what was decided, the open items and who is invited; "Coming up" has a Prep link too. No banner while you record or for a meeting with no history. You are left out when calls are compared; set `my_emails` in Settings › Calendars if Wirenote guesses your address wrong or has no guess. Turn it off with `meeting_prep = false`. See "Before a meeting" in docs/usage.md.
 
+### Fixed
+
+- Summaries from a reasoning model, such as Qwen3 or DeepSeek-R1 in LM Studio, llama.cpp or OpenRouter, no longer fail with "returned unusable JSON". Wirenote now leaves out the model's thinking and any words around the answer.
+
 ## [0.3.1] - 2026-10-27
 
 ### Fixed
