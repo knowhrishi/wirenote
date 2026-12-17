@@ -125,7 +125,8 @@ def _run(job: Job, settings: Settings, jobs: Jobs, transcriber, backend_factory,
             summary = summarize(lines, backend, settings.summary_chunk_s, settings.summary_language,
                                 context=_context(manifest, vocabulary, my_notes), names=names,
                                 template=template,
-                                flagged=partial(_flagged, lines, read_flags(rec), settings, names))
+                                flagged=partial(_flagged, lines, read_flags(rec), settings, names),
+                                via_english=settings.summary_via_english)
         except SummaryError as e:
             error = str(e)
             log(f"job {job.id}: no summary: {error}")

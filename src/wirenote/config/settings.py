@@ -99,6 +99,8 @@ class Settings:
     # docs/dev/PLAN.md › Processing: long calls are summarized in chunks of about 15 min
     summary_chunk_s: float = 900.0
     summary_language: str = "auto"     # "auto": the transcript's language
+    # docs/dev/PLAN.md › Defaults › Summary via English: "auto" for a model on this computer
+    summary_via_english: str = "auto"  # auto | on | off
     # docs/dev/PLAN.md › Defaults › Summary template: a template id, see `wirenote templates`
     default_template: str = "general"
 
@@ -178,6 +180,7 @@ DEFAULT_CONFIG_TOML = """# wirenote settings. Defaults come from docs/dev/PLAN.m
 # openai_model = "anthropic/claude-sonnet-5.5"  # API key: ~/.config/wirenote/secrets.toml
 # summary_chunk_s = 900.0
 # summary_language = "auto"          # or "German", "English"
+# summary_via_english = "auto"       # write in English, then translate: auto (a local model) | on | off
 # default_template = "general"       # for calls no title or app rule matches; see `wirenote templates`
 
 # Calendar
