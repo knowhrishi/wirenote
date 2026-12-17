@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "id": "20261217-161004-firefox",
+  "app": "firefox",
+  "name": "Firefox",
+  "service": "Jitsi",
+  "room": "Room",
+  "calendar": null,
+  "started": "2026-12-17T16:10:04+00:00",
+  "ended": "2026-12-17T16:10:09+00:00",
+  "end_reason": "app left the mic",
+  "segments": [
+    {
+      "track": "mic",
+      "file": "mic-000.wav",
+      "target": "source-58",
+      "start_offset_s": 0.0,
+      "pid": 2418,
+      "end_offset_s": 5.673,
+      "end_reason": "app left the mic"
+    },
+    {
+      "track": "system",
+      "file": "system-000.wav",
+      "target": null,
+      "start_offset_s": 0.007,
+      "pid": 2419,
+      "end_offset_s": 5.676,
+      "end_reason": "app left the mic"
+    }
+  ],
+  "note": "/tmp/pytest-of-runner/pytest-0/e2e0/Meetings/2026/12/2026-12-17 1610 Release planning.md",
+  "summary_error": null,
+  "summary_backend": "ollama:fake:latest",
+  "note_written": "2026-12-17T16:10:10+00:00"
+}
