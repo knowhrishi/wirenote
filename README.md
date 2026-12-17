@@ -28,16 +28,14 @@ When an app starts using your microphone for a call, Wirenote asks whether to re
 - **No bot in your call.** Nobody sees an extra participant. Wirenote records your own computer's audio.
 - **Your words stay with you.** Speech recognition, speaker separation and summaries run on your laptop. Sending anything to a cloud model is opt-in, and every call shows where its summary was made.
 - **Notes you own.** Plain Markdown files in `~/Meetings`, ready for Obsidian, git or grep. No database to export from.
-- **Free software.** AGPL-3.0-or-later, no account, no subscription, no telemetry.
+- **Free software, all of it.** AGPL-3.0-or-later, no account, no subscription, no telemetry. Speaker names, summary templates, Word and PDF export and every other feature are in the one free version.
 
 ## How it works
 
-```text
- call app opens the mic ──▶ "Record or Ignore?" ──▶ two tracks: your mic + the others
-                                                            │
-     Markdown note  ◀── summary (local model) ◀── who said what ◀── transcript
-     + meetings app
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/knowhrishi/wirenote/main/docs/images/how-it-works-dark.png">
+  <img alt="How Wirenote works: a call app opens the mic, Wirenote asks whether to record, records your mic and the others as two tracks, and after the call writes a transcript, tells speakers apart and summarizes with a local model into a Markdown note shown in the meetings app. Everything runs on your computer; only an opt-in cloud model gets transcript text, never audio." src="https://raw.githubusercontent.com/knowhrishi/wirenote/main/docs/images/how-it-works.png">
+</picture>
 
 Your mic and the system audio are recorded as separate tracks, so "Me" and the others are never mixed up. The note is written in the background after the call; a 30-minute call takes a few minutes on a laptop CPU.
 
