@@ -117,7 +117,7 @@ function refreshList() {
     fail = function (message) { state.listError = message; ok(false); };
   });
 }
-function renderHome() { log.push("home:" + state.calls.join()); }
+function renderHome() { log.push("home:" + (state.listError ? "error" : state.calls.join())); }
 """
 
 
@@ -141,13 +141,36 @@ def test_a_launcher_query_link_whose_search_fails_says_so_and_draws_no_cards():
     ctx = quickjs.Context()
     _run(ctx, _function("route") + ROUTE_STUBS + "route();")
     _run(ctx, 'fail("HTTP 500");')
-    assert ctx.eval("log.join('|')") == "refresh"            # the whole list's cards would look like hits
+    # The home page says it failed, in place of the whole list's cards, which would look like hits
+    assert ctx.eval("log.join('|')") == "refresh|home:error"
+    assert ctx.eval("state.calls.length") == 0               # the sidebar does not keep them either
     assert ctx.eval("toasts.join('|')") == "Search failed: HTTP 500"
 
     ctx = quickjs.Context()                                  # gone elsewhere meanwhile: nothing to say
     _run(ctx, _function("route") + ROUTE_STUBS + "route();")
     _run(ctx, 'location.hash = "#/settings"; fail("HTTP 500");')
     assert ctx.eval("toasts.length") == 0
+
+
+STATUS_STUBS = """
+var state = { statusKey: "[null,{}]", view: "home", calls: ["old"], status: {} }, log = [], loads = [];
+function api() { return Promise.resolve({ recording_id: "r1", jobs: {} }); }
+function renderSidebarStatus() {}
+function renderBanner() {}
+function openCall() { log.push("call"); }
+function renderHome() { log.push("home"); }
+function refreshList() { var ok = loads.shift(); if (ok) state.calls = ["new"]; return Promise.resolve(ok); }
+"""
+
+
+def test_a_status_change_whose_list_fails_redraws_nothing_and_tries_again():
+    ctx = quickjs.Context()
+    _run(ctx, _function("refreshStatus") + STATUS_STUBS)
+    _run(ctx, "loads = [false]; refreshStatus();")           # a recording started; the list did not load
+    assert ctx.eval("log.length") == 0                       # no home page drawn from the old list
+    assert ctx.eval("state.statusKey") == "[null,{}]"        # so the next poll sees the change again
+    _run(ctx, "loads = [true]; refreshStatus();")
+    assert ctx.eval("log.join('|')") == "home" and ctx.eval("state.calls.join()") == "new"
 
 
 LIST_STUBS = """

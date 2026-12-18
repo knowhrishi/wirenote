@@ -360,7 +360,10 @@ async function renderHome() {
   const recent = state.calls.slice(0, 6);
   const recentSec = h("section", { class: "home-section" },
     h("div", { class: "section" }, h("h2", {}, "Recent meetings")));
-  if (recent.length) {
+  if (state.listError) {
+    // state.calls is the list from before the failure: its cards would pass for current ones
+    recentSec.append(h("div", { class: "hint" }, `Your meetings could not be loaded: ${state.listError}`));
+  } else if (recent.length) {
     recentSec.append(h("div", { class: "cards" }, recent.map((c) => {
       const d = new Date(c.started);
       const pill = c.state === "recording" ? h("span", { class: "pill bad" }, "Recording")
@@ -1866,8 +1869,11 @@ function route() {
     // list would look like its hits: say so instead.
     return refreshList().then((ok) => {
       if (location.hash !== hash) return;
-      if (ok) renderHome();
-      else toast(`Search failed: ${state.listError}`);
+      if (!ok) {
+        state.calls = [];             // neither the sidebar nor the cards show the old list as hits
+        toast(`Search failed: ${state.listError}`);
+      }
+      renderHome();
     });
   }
   return renderHome();
@@ -1899,9 +1905,11 @@ async function refreshStatus() {
   const key = JSON.stringify([st.recording_id, st.jobs]);
   if (key !== state.statusKey) {
     const first = state.statusKey === "";
+    const before = state.statusKey;
     state.statusKey = key;
     if (!first) {
-      await refreshList();
+      // No redraw from a list that did not load: the next poll tries again
+      if (!(await refreshList())) { state.statusKey = before; return; }
       if (state.view === "call" && state.call && !state.asking) {
         const fresh = state.calls.find((c) => c.id === state.call.id);
         if (fresh && fresh.state !== state.call.state) openCall(state.call.id);
