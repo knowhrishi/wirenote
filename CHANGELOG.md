@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- A tray icon in your panel. It shows whether a call records and since when, and its menu has Stop, Flag this moment, Record or Ignore for a call prompt, Record a meeting, and Open Wirenote. KDE Plasma shows it as it is; on GNOME, turn on the AppIndicator extension. `wirenote doctor` says when your desktop has no tray. Hide it with `tray_icon = false` in `config.toml`. See "Tray icon" in docs/usage.md.
+- Global keyboard shortcuts: `Ctrl+Alt+R` starts or stops recording and `Ctrl+Alt+F` flags the moment, in any app. Turn them on in Settings › Desktop or with `wirenote setup shortcuts`, then allow them in your desktop's dialog. They need KDE Plasma or GNOME 48 or newer; elsewhere, `wirenote doctor` shows how to bind `wirenote toggle` and `wirenote flag` yourself. `wirenote doctor`, `wirenote setup shortcuts` and Settings › Desktop show the keys your desktop really set. Wirenote's app-menu entry is installed under a new name, which the desktop needs for the shortcuts. What you need to do: if you update without `wirenote update`, run `wirenote setup install` once (`wirenote update` does this for you); if you had pinned Wirenote to a dock, pin it again. See "Keyboard shortcuts" in docs/usage.md.
+- Find a meeting from your desktop's launcher: type a few letters of its title, a person or something from its summary in KRunner (KDE Plasma) or GNOME's search, and pick it to open it in the meetings app. What you type stays on your computer. It is off unless you turn it on, because the launcher shows meeting titles and names to anyone who sees your screen. What you need to do: to use it, run `wirenote setup search`; on GNOME, also run the one `sudo` command it shows, then log out and in. Turn it off again with `wirenote setup search --off` or in Settings › Desktop. `wirenote doctor` says whether it is on and set up. See "Find a meeting from the launcher" in docs/usage.md.
+
 ## [0.4.0] - 2026-12-17
 
 ### Added

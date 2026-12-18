@@ -8,10 +8,13 @@ Kept out of config.toml so that file can be shared or committed.
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
 import tomllib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from .settings import config_dir
@@ -92,7 +95,24 @@ def write_config_atomic(path: Path, text: str) -> None:
     tmp.replace(path)
 
 
+@contextmanager
+def config_lock(path: Path) -> Iterator[None]:
+    """Hold around one read-modify-write of config.toml. The web app and `wirenote setup`
+    write it from their own processes: whichever comes second waits on <name>.lock, then
+    reads what the first wrote instead of putting its old copy back. The lock goes with
+    the file descriptor, so a writer that dies releases it."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(path.with_name(path.name + ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def set_config_value(path: Path, key: str, toml_value: str) -> None:
     """Set one top-level key in config.toml, replacing its (commented) line if present."""
-    text = path.read_text() if path.exists() else ""
-    write_config_atomic(path, with_config_value(text, key, toml_value))
+    with config_lock(path):
+        text = path.read_text() if path.exists() else ""
+        write_config_atomic(path, with_config_value(text, key, toml_value))

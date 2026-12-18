@@ -641,6 +641,75 @@ def test_settings_unknown_or_bad_type_leaves_file_unchanged(store, cfg_env):
     assert path.read_bytes() == before
 
 
+def test_overlapping_settings_saves_lose_no_write(store, cfg_env, monkeypatch):
+    """Each PUT /api/settings runs on its own server thread. A second save that reads
+    config.toml while the first is still writing must not put the old value back."""
+    import threading
+
+    from wirenote.config.settings import parse_settings
+
+    st, _ = store
+    path, _ = cfg_env
+    st.update_settings({"launcher_search": False, "global_shortcuts": False}, False)
+    second_read = threading.Event()
+    real_write, real_parse = data_mod.write_config_atomic, data_mod.parse_settings
+    second = []
+
+    def parse(text):
+        if threading.current_thread() in second:
+            second_read.set()
+        return real_parse(text)
+
+    def write(p, text):
+        if not second:
+            t = threading.Thread(target=st.update_settings, args=({"global_shortcuts": True}, False))
+            second.append(t)
+            t.start()
+            second_read.wait(0.5)       # unlocked, the second save reads the old file here
+        real_write(p, text)
+
+    monkeypatch.setattr(data_mod, "parse_settings", parse)
+    monkeypatch.setattr(data_mod, "write_config_atomic", write)
+    st.update_settings({"launcher_search": True}, False)
+    second[0].join(5)
+    saved = parse_settings(path.read_text())
+    assert saved.launcher_search is True and saved.global_shortcuts is True
+    assert st.settings.launcher_search is True and st.settings.global_shortcuts is True
+
+
+def test_settings_saves_wait_for_a_config_write_in_another_process(store, cfg_env):
+    """`wirenote setup shortcuts` in a terminal holds config.toml.lock between reading the
+    file and writing it; a save in the app meanwhile waits, then reads what it wrote."""
+    import fcntl
+    import os
+
+    from wirenote.config.secrets import with_config_value, write_config_atomic
+    from wirenote.config.settings import parse_settings
+
+    st, _ = store
+    path, _ = cfg_env
+    st.update_settings({"launcher_search": False}, False)
+    saves = (lambda: st.update_settings({"launcher_search": True}, False),
+             lambda: st.set_update_check(False))
+    for n, save in enumerate(saves):
+        fd = os.open(path.with_name("config.toml.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            text = path.read_text()
+            t = threading.Thread(target=save, daemon=True)
+            t.start()
+            t.join(0.5)
+            assert t.is_alive()                         # waiting for the other writer
+            write_config_atomic(path, with_config_value(text, "consent_line", json.dumps(f"Okay {n}?")))
+        finally:
+            os.close(fd)
+        t.join(10)
+        assert not t.is_alive()
+    saved = parse_settings(path.read_text())
+    assert (saved.consent_line, saved.launcher_search, saved.update_check) == ("Okay 1?", True, False)
+    assert path.with_name("config.toml.lock").stat().st_mode & 0o777 == 0o600
+
+
 def test_switching_to_claude_needs_confirmation(store, cfg_env):
     st, _ = store
     with pytest.raises(Invalid, match="confirm"):

@@ -8,6 +8,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 
 const state = {
   calls: [],
+  listError: "",       // why the last refreshList() failed
   query: "",
   status: {},
   call: null,          // the open call (full detail)
@@ -359,7 +360,10 @@ async function renderHome() {
   const recent = state.calls.slice(0, 6);
   const recentSec = h("section", { class: "home-section" },
     h("div", { class: "section" }, h("h2", {}, "Recent meetings")));
-  if (recent.length) {
+  if (state.listError) {
+    // state.calls is the list from before the failure: its cards would pass for current ones
+    recentSec.append(h("div", { class: "hint" }, `Your meetings could not be loaded: ${state.listError}`));
+  } else if (recent.length) {
     recentSec.append(h("div", { class: "cards" }, recent.map((c) => {
       const d = new Date(c.started);
       const pill = c.state === "recording" ? h("span", { class: "pill bad" }, "Recording")
@@ -1383,6 +1387,7 @@ async function renderSettings() {
   drawChecks(false);
 
   page.append(setupCard(s));
+  page.append(desktopCard(s));
   page.append(calendarsCard(s));
   try { state.updates = await api("/api/updates"); page.append(updatesCard(state.updates)); } catch { /* shown on the Updates page */ }
 }
@@ -1488,6 +1493,50 @@ function setupCard(s) {
       kv("Speakers", s.diarize ? "told apart" : "not told apart"),
       kv("Audio kept for", `${s.audio_retention_days} days after the note`),
       kv("Notes folder", s.notes_dir)));
+}
+
+// The keys the desktop really set (status.json, through /api/settings), else the ones asked for
+function shortcutsHint(keys) {
+  if (!keys) return "Ctrl+Alt+R starts or stops recording and Ctrl+Alt+F flags the moment, in any app. Your desktop asks once whether to allow them; change the keys in its keyboard settings. KDE Plasma and GNOME 48 or newer have them; elsewhere, Setup check says what to do instead.";
+  const have = [];
+  if (keys["toggle-recording"]) have.push(`${keys["toggle-recording"]} starts or stops recording`);
+  if (keys["flag-moment"]) have.push(`${keys["flag-moment"]} flags the moment`);
+  if (!have.length) return "Your desktop allowed the shortcuts but set no keys: set them in its keyboard settings.";
+  return `${have.join(" and ")}, in any app. Change the keys in your desktop's keyboard settings.`;
+}
+
+// Global shortcuts (docs/usage.md › Keyboard shortcuts). Saved at once: turning them on makes
+// the desktop ask whether to allow them, and that should follow the click.
+function desktopCard(s) {
+  // One save per switch at a time, and the message and any rollback use the value sent: a
+  // second click while the first save is out could otherwise land first and win.
+  const saveSwitch = (input, key, onText, offText) => async () => {
+    const on = input.checked;
+    input.disabled = true;
+    try {
+      const r = await api("/api/settings", { method: "PUT", body: { changes: { [key]: on }, confirm_cloud: false } });
+      Object.assign(s.editable, r.editable);
+      state.doctor = null;
+      input.checked = on;
+      toast(on ? onText : offText);
+    } catch (e) { input.checked = !on; toast(e.message); }
+    input.disabled = false;
+  };
+  const box = h("input", { type: "checkbox", id: "global-shortcuts" });
+  box.checked = s.editable.global_shortcuts;
+  box.onchange = saveSwitch(box, "global_shortcuts", "Shortcuts on. If your desktop asks, allow them.", "Shortcuts off.");
+  // Launcher search (docs/usage.md › Find a meeting from the launcher): off until you turn it on
+  const search = h("input", { type: "checkbox", id: "launcher-search" });
+  search.checked = s.editable.launcher_search;
+  search.onchange = saveSwitch(search, "launcher_search",
+    "Launcher search on. Run `wirenote setup search` once so your launcher knows Wirenote.",
+    "Launcher search off. It finds nothing now.");
+  return h("div", { class: "settings-card" },
+    h("h2", {}, "Desktop"),
+    h("label", { class: "check-row tight", for: "global-shortcuts" }, box, "Global shortcuts"),
+    h("div", { class: "hint below-check" }, shortcutsHint(s.shortcut_keys)),
+    h("label", { class: "check-row tight", for: "launcher-search" }, search, "Find meetings from the launcher"),
+    h("div", { class: "hint below-check" }, "KRunner and GNOME's search list your meetings by title, people and summary. Anyone who sees your screen sees those names as you type. Turning it on here is not enough the first time: run `wirenote setup search` once (GNOME needs one sudo step it shows). Off, the launcher finds nothing."));
 }
 
 // Calendar links are secret: the page only ever sees an id and the host name.
@@ -1808,15 +1857,42 @@ function route() {
   if (prep) return renderPrep(prep[1]);
   if (hash === "#/settings") return renderSettings();
   if (hash === "#/updates") return renderUpdates();
+  // "Search in Wirenote" from GNOME's search: the list, filtered by what you typed there
+  const q = hash.match(/^#\/\?q=([^&]*)$/);
+  if (q) {
+    let query = "";
+    try { query = decodeURIComponent(q[1]); } catch { /* a broken link: the whole list */ }
+    state.query = query;
+    $("#search").value = query;
+    // The home page's cards come from the list: draw them from the filtered one, and only
+    // if you are still here when it arrives. If the search failed, the cards of the whole
+    // list would look like its hits: say so instead.
+    return refreshList().then((ok) => {
+      if (location.hash !== hash) return;
+      if (!ok) {
+        state.calls = [];             // neither the sidebar nor the cards show the old list as hits
+        toast(`Search failed: ${state.listError}`);
+      }
+      renderHome();
+    });
+  }
   return renderHome();
 }
 
+// True once the list for state.query is in. False if it could not be had, with the reason
+// in state.listError: state.calls is still the old list then, which polls can leave for
+// the next one but a page drawn from this answer must not show.
 async function refreshList() {
   try {
     const { calls } = await api(`/api/calls?q=${encodeURIComponent(state.query)}`);
     state.calls = calls;
+    state.listError = "";
     renderList();
-  } catch (e) { /* server restarting; the next poll retries */ }
+    return true;
+  } catch (e) {
+    state.listError = e.message;    // e.g. the server restarting; the next poll retries
+    return false;
+  }
 }
 
 async function refreshStatus() {
@@ -1829,9 +1905,11 @@ async function refreshStatus() {
   const key = JSON.stringify([st.recording_id, st.jobs]);
   if (key !== state.statusKey) {
     const first = state.statusKey === "";
+    const before = state.statusKey;
     state.statusKey = key;
     if (!first) {
-      await refreshList();
+      // No redraw from a list that did not load: the next poll tries again
+      if (!(await refreshList())) { state.statusKey = before; return; }
       if (state.view === "call" && state.call && !state.asking) {
         const fresh = state.calls.find((c) => c.id === state.call.id);
         if (fresh && fresh.state !== state.call.state) openCall(state.call.id);
