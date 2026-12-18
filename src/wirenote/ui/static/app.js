@@ -8,6 +8,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 
 const state = {
   calls: [],
+  listError: "",       // why the last refreshList() failed
   query: "",
   status: {},
   call: null,          // the open call (full detail)
@@ -1861,18 +1862,31 @@ function route() {
     state.query = query;
     $("#search").value = query;
     // The home page's cards come from the list: draw them from the filtered one, and only
-    // if you are still here when it arrives
-    return refreshList().then(() => location.hash === hash ? renderHome() : undefined);
+    // if you are still here when it arrives. If the search failed, the cards of the whole
+    // list would look like its hits: say so instead.
+    return refreshList().then((ok) => {
+      if (location.hash !== hash) return;
+      if (ok) renderHome();
+      else toast(`Search failed: ${state.listError}`);
+    });
   }
   return renderHome();
 }
 
+// True once the list for state.query is in. False if it could not be had, with the reason
+// in state.listError: state.calls is still the old list then, which polls can leave for
+// the next one but a page drawn from this answer must not show.
 async function refreshList() {
   try {
     const { calls } = await api(`/api/calls?q=${encodeURIComponent(state.query)}`);
     state.calls = calls;
+    state.listError = "";
     renderList();
-  } catch (e) { /* server restarting; the next poll retries */ }
+    return true;
+  } catch (e) {
+    state.listError = e.message;    // e.g. the server restarting; the next poll retries
+    return false;
+  }
 }
 
 async function refreshStatus() {

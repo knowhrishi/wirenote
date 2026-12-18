@@ -62,7 +62,7 @@ def test_the_prep_page_has_its_own_view_so_a_status_refresh_does_not_replace_it(
 def _function(name: str) -> str:
     """The source of one top-level function of app.js."""
     src = (STATIC / "app.js").read_text()
-    start = src.index(f"\nfunction {name}(") + 1
+    start = re.search(rf"^(?:async )?function {name}\(", src, re.M).start()
     return src[start:src.index("\n}\n", start) + 2]
 
 
@@ -97,20 +97,25 @@ def test_a_desktop_switch_is_held_while_it_saves_and_reports_what_it_sent(box_id
     assert ctx.eval("toasts[0]").startswith(on_text)         # what was saved, not what the box says now
     assert ctx.eval("box.disabled") is False and ctx.eval("box.checked") is True
 
-    _run(ctx, "box.onchange();")                             # turning it off fails: back to on
-    assert ctx.eval(f"saves[1].body.changes.{key}") is True
-    _run(ctx, "box.checked = false; saves[1].fail(new Error('nope'));")
-    assert ctx.eval("box.checked") is False and ctx.eval("toasts[1]") == "nope"
+    _run(ctx, "box.checked = false; box.onchange();")        # turning it off...
+    assert ctx.eval(f"saves[1].body.changes.{key}") is False
+    assert ctx.eval("box.disabled") is True
+    _run(ctx, "saves[1].fail(new Error('nope'));")           # ...fails: back to on
+    assert ctx.eval("box.checked") is True and ctx.eval("toasts[1]") == "nope"
     assert ctx.eval("box.disabled") is False
 
 
 ROUTE_STUBS = """
-var log = [], finish = null, location = { hash: "#/?q=anna" };
+var log = [], toasts = [], finish = null, fail = null, location = { hash: "#/?q=anna" };
 var state = { query: "", calls: ["all"] }, searchBox = { value: "" };
 function $() { return searchBox; }
+function toast(text) { toasts.push(text); }
 function refreshList() {
   log.push("refresh");
-  return new Promise(function (ok) { finish = function () { state.calls = ["filtered"]; ok(); }; });
+  return new Promise(function (ok) {
+    finish = function () { state.calls = ["filtered"]; ok(true); };
+    fail = function (message) { state.listError = message; ok(false); };
+  });
 }
 function renderHome() { log.push("home:" + state.calls.join()); }
 """
@@ -130,3 +135,35 @@ def test_a_launcher_query_link_left_before_the_list_loads_draws_nothing():
     _run(ctx, _function("route") + ROUTE_STUBS + "route();")
     _run(ctx, 'location.hash = "#/settings"; finish();')     # you went on before it answered
     assert ctx.eval("log.join('|')") == "refresh"
+
+
+def test_a_launcher_query_link_whose_search_fails_says_so_and_draws_no_cards():
+    ctx = quickjs.Context()
+    _run(ctx, _function("route") + ROUTE_STUBS + "route();")
+    _run(ctx, 'fail("HTTP 500");')
+    assert ctx.eval("log.join('|')") == "refresh"            # the whole list's cards would look like hits
+    assert ctx.eval("toasts.join('|')") == "Search failed: HTTP 500"
+
+    ctx = quickjs.Context()                                  # gone elsewhere meanwhile: nothing to say
+    _run(ctx, _function("route") + ROUTE_STUBS + "route();")
+    _run(ctx, 'location.hash = "#/settings"; fail("HTTP 500");')
+    assert ctx.eval("toasts.length") == 0
+
+
+LIST_STUBS = """
+var state = { query: "anna", calls: ["all"] }, drawn = 0, reply = null, result = null;
+function renderList() { drawn += 1; }
+function api(url) { return new Promise(function (ok, fail) { reply = { ok: ok, fail: fail, url: url }; }); }
+"""
+
+
+def test_refresh_list_says_whether_it_loaded():
+    ctx = quickjs.Context()
+    _run(ctx, _function("refreshList") + LIST_STUBS)
+    _run(ctx, "refreshList().then(function (ok) { result = ok; }); reply.fail(new Error('HTTP 500'));")
+    assert ctx.eval("result") is False and ctx.eval("state.listError") == "HTTP 500"
+    assert ctx.eval("state.calls.join()") == "all" and ctx.eval("drawn") == 0
+    _run(ctx, "refreshList().then(function (ok) { result = ok; }); reply.ok({ calls: ['filtered'] });")
+    assert ctx.eval("reply.url") == "/api/calls?q=anna"
+    assert ctx.eval("result") is True and ctx.eval("state.calls.join()") == "filtered" and ctx.eval("drawn") == 1
+    assert ctx.eval("state.listError") == ""
