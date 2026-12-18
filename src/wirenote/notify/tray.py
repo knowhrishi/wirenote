@@ -46,11 +46,14 @@ WATCHER_MATCH = (f"type='signal',sender='{DBUS}',interface='{DBUS}',member='Name
 ICON_IDLE = "audio-input-microphone"
 ICON_RECORDING = "media-record"
 
-# One id per command, whatever the state, so a click in a menu opened before a change
-# still means what its label said.
-ITEM_IDS = {"record": 1, "ignore": 2, "stop": 3, "flag": 4, "record-now": 5, "open": 6}
+# A click names only an item id, and can arrive after the menu it was made in has changed.
+# Record a meeting and Open mean the same in any state, so their ids are fixed. Record and
+# Ignore answer one app's prompt, Stop and Flag act on one recording: their ids are new
+# each time that target changes and are never reused, so a click from a menu drawn for an
+# earlier prompt or recording matches nothing instead of acting on the one there now.
+FIXED_IDS = {"record-now": 5, "open": 6}
 STATE_LINE_ID = 7
-KEYS_BY_ID = {i: k for k, i in ITEM_IDS.items()}
+TARGETED = ("record", "ignore", "stop", "flag")
 
 Pixmaps = Annotated[list, DBusSignature("a(iiay)")]
 ToolTipType = Annotated[list, DBusSignature("(sa(iiay)ss)")]
@@ -89,6 +92,15 @@ def _status(s: IndicatorState) -> str:
     return "NeedsAttention" if s.prompt is not None and s.recording is None else "Active"
 
 
+def _target(key: str, s: IndicatorState) -> object:
+    """What a click on `key` acts on in state s; None when the menu has no such item."""
+    if key in ("record", "ignore"):
+        return s.prompt[0] if s.prompt is not None else None
+    if s.recording is None:
+        return None
+    return (s.recording_id, s.recording, s.recording_since)
+
+
 class TrayIndicator:
     """notify.indicator.Indicator for Plasma and GNOME with the AppIndicator extension."""
 
@@ -106,6 +118,8 @@ class TrayIndicator:
         self.name =f"org.freedesktop.StatusNotifierItem-{os.getpid()}-1"
         self.state = IndicatorState()
         self.revision = 1
+        self._targets: dict[str, tuple[object, int]] = {}   # key -> (its target, its item id)
+        self._next_id = STATE_LINE_ID + 1
         self._bus_factory = bus_factory
         self._bus = None
         self._failed: set[str] = set()
@@ -167,8 +181,10 @@ class TrayIndicator:
         """Before registration this only stores s; the host reads it when it lists the icon."""
         if s == self.state:
             return
-        old, self.state = self.state, s
-        menu_changed = menu_for(old) != menu_for(s)
+        old, old_items = self.state, self._menu_items()
+        self.state = s
+        self._assign_ids()
+        menu_changed = self._menu_items() != old_items
         if menu_changed:
             self.revision += 1
         if not self.registered:
@@ -186,8 +202,28 @@ class TrayIndicator:
 
     # Inside --------------------------------------------------------------------
 
+    def _assign_ids(self) -> None:
+        for key in TARGETED:
+            target = _target(key, self.state)
+            if target is None:
+                self._targets.pop(key, None)      # the next prompt or recording gets a new id
+            elif key not in self._targets or self._targets[key][0] != target:
+                self._targets[key] = (target, self._next_id)
+                self._next_id += 1
+
+    def _item_id(self, m: MenuItem) -> int:
+        if m.key is None:
+            return STATE_LINE_ID
+        return FIXED_IDS[m.key] if m.key in FIXED_IDS else self._targets[m.key][1]
+
     def _menu_items(self) -> list[tuple[int, MenuItem]]:
-        return [(ITEM_IDS[m.key] if m.key else STATE_LINE_ID, m) for m in menu_for(self.state)]
+        return [(self._item_id(m), m) for m in menu_for(self.state)]
+
+    def _outdated_click(self) -> None:
+        """Once: a host that keeps a stale menu would otherwise fill the log."""
+        if "outdated" not in self._failed:
+            self._failed.add("outdated")
+            self.on_error("tray icon: ignored a click from an outdated menu")
 
     def _click(self, key: str) -> None:
         try:
@@ -260,8 +296,20 @@ class TrayIndicator:
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
             else:                      # it went away, and with it our listing
-                self._set_registered(False)
+                self._watcher_left()
         return None
+
+    def _watcher_left(self) -> None:
+        """A refusal belonged to the watcher that gave it: with that one gone there is no tray
+        host, which on_host(False) reports, even though the icon was never listed."""
+        refused, self.register_failed = self.register_failed, False
+        if self.registered:
+            self._set_registered(False)
+        elif refused:
+            try:
+                self.on_host(False)
+            except Exception as e:  # noqa: BLE001
+                self._fail("host", e)
 
 
 class _Item(ServiceInterface):
@@ -436,7 +484,11 @@ class _Menu(ServiceInterface):
     def _event(self, item_id: int, event_id: str) -> bool:
         m = self._find(item_id)
         if m is None:
-            return False      # not in the menu as it is now: a click from an outdated one
+            # Not in the menu as it is now: a click from an outdated one, for a prompt or
+            # recording that has since changed. Acting on it would answer the wrong call.
+            if event_id == "clicked":
+                self._tray._outdated_click()
+            return False
         if event_id == "clicked" and m.key is not None:
             self._tray._click(m.key)
         return True

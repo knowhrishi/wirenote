@@ -1128,4 +1128,5 @@ class Daemon:
             recording_since=rec.started_wall.isoformat(timespec="seconds") if rec else None,
             prompt=(first.key, first.obs.name if first.obs else first.key) if first else None,
             flags=len(rec.flags) if rec else 0,
-            other_prompts=max(len(prompted) - 1, 0))
+            other_prompts=max(len(prompted) - 1, 0),
+            recording_id=rec.id if rec else None)

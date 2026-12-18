@@ -32,6 +32,9 @@ class IndicatorState:
     prompt: tuple[str, str] | None = None       # (app key, app name) of the prompt showing
     flags: int = 0                              # flagged moments in this recording
     other_prompts: int = 0                      # prompts showing besides `prompt`
+    # Tells two recordings apart when their label and start minute are the same, so a Stop
+    # or Flag clicked in a menu drawn for one never reaches the next
+    recording_id: str | None = None
 
 
 @dataclass(frozen=True)

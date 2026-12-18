@@ -371,6 +371,69 @@ def test_menu_clicks_call_on_menu_and_activate_opens():
     assert clicks == ["stop", "flag", "open"]
 
 
+def test_a_click_meant_for_an_earlier_prompt_does_nothing():
+    """Discord's prompt ends and Zoom's shows while a menu drawn for Discord is still open."""
+    tray, bus = started()
+    clicks, errors = [], []
+    tray.on_menu = clicks.append
+    tray.on_error = errors.append
+    tray.update(PROMPT)
+    old_record, old_ignore = item_id(bus, "Record Discord"), item_id(bus, "Ignore")
+    rev0, _ = menu(bus)
+    tray.update(IndicatorState(None, None, ("zoom", "Zoom"), 0))
+    new_record, new_ignore = item_id(bus, "Record Zoom"), item_id(bus, "Ignore")
+    assert {new_record, new_ignore}.isdisjoint({old_record, old_ignore})
+    assert menu(bus)[0] > rev0
+    for stale in (old_record, old_ignore, old_record):
+        bus.invoke(MENU_PATH, "Event", stale, "clicked", Variant("s", ""), 0)
+    assert bus.invoke(MENU_PATH, "EventGroup", [[old_record, "clicked", Variant("s", ""), 0]]) == [[old_record]]
+    assert clicks == []
+    assert len(errors) == 1 and "outdated" in errors[0]     # said once, however many
+    bus.invoke(MENU_PATH, "Event", new_record, "clicked", Variant("s", ""), 0)
+    assert clicks == ["record"]
+
+    # The same app prompting again later is a new prompt: a click from the first menu is not for it
+    tray.update(IDLE)
+    tray.update(IndicatorState(None, None, ("zoom", "Zoom"), 0))
+    bus.invoke(MENU_PATH, "Event", new_record, "clicked", Variant("s", ""), 0)
+    assert clicks == ["record"]
+
+
+def test_a_click_meant_for_an_earlier_recording_does_nothing():
+    """Two recordings with the same label in the same minute: only the id tells them apart."""
+    tray, bus = started()
+    clicks = []
+    tray.on_menu = clicks.append
+    first = IndicatorState("Discord", "2026-10-27T14:05:00+01:00", None, 0, recording_id="rec-1")
+    second = IndicatorState("Discord", "2026-10-27T14:05:00+01:00", None, 0, recording_id="rec-2")
+    tray.update(first)
+    old_stop, old_flag = item_id(bus, "Stop"), item_id(bus, "Flag this moment")
+    rev0, _ = menu(bus)
+    tray.update(second)
+    assert labels(bus)[1:3] == [("Flag this moment", True), ("Stop", True)]
+    rev1, _ = menu(bus)
+    assert rev1 > rev0 and ("LayoutUpdated", [rev1, 0]) in bus.signals
+    new_stop, new_flag = item_id(bus, "Stop"), item_id(bus, "Flag this moment")
+    assert {new_stop, new_flag}.isdisjoint({old_stop, old_flag})
+    for stale in (old_stop, old_flag):
+        bus.invoke(MENU_PATH, "Event", stale, "clicked", Variant("s", ""), 0)
+    assert clicks == []
+    bus.invoke(MENU_PATH, "Event", new_flag, "clicked", Variant("s", ""), 0)
+    bus.invoke(MENU_PATH, "Event", new_stop, "clicked", Variant("s", ""), 0)
+    assert clicks == ["flag", "stop"]
+    tray.update(IndicatorState("Discord", "2026-10-27T14:05:00+01:00", None, 1, recording_id="rec-2"))
+    assert item_id(bus, "Stop") == new_stop          # a flag is not a new recording
+
+
+def test_the_daemon_names_its_recording_to_the_tray(tmp_path):
+    d = make(tmp_path)
+    prompt(d)
+    assert d._indicator_state().recording_id is None
+    assert d._control("record")["ok"]
+    asyncio.run(drain(d))
+    assert d.recording is not None and d._indicator_state().recording_id == d.recording.id
+
+
 def test_menu_click_reaches_control(tmp_path):
     d = make(tmp_path)
     bus = FakeBus()
@@ -580,6 +643,22 @@ def test_a_refused_registration_is_a_failure_not_a_missing_tray(tmp_path):
     asyncio.run(panel_accepts_again())
     assert d.indicator.register_failed is False
     assert json.loads((later / "status.json").read_text())["tray"] == "shown"
+
+
+def test_a_refusing_tray_host_that_leaves_means_no_host(tmp_path):
+    """The refusal belonged to that host: once it is gone, there is simply no tray host."""
+    bus = FakeBus(fail_register=True)
+    d = make(tmp_path)
+    d.make_tray = with_bus(bus)
+    start_tray(d)
+    assert json.loads((tmp_path / "status.json").read_text())["tray"] == "failed"
+
+    async def host_leaves():
+        bus.set_watcher(False)
+        await settle()
+    asyncio.run(host_leaves())
+    assert d.indicator.register_failed is False and d.indicator.registered is False
+    assert json.loads((tmp_path / "status.json").read_text())["tray"] == "no host"
 
 
 def test_tray_stop_cancels_its_tasks_and_leaves_the_bus():
