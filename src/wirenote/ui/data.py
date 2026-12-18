@@ -21,11 +21,12 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from ..capture.recorder import add_flag, read_flags, read_manifest, write_flags, write_manifest
-from ..config.secrets import (calendar_sources, load_secrets, save_secrets, with_config_value,
-                              write_config_atomic)
+from ..config.secrets import (calendar_sources, config_lock, load_secrets, save_secrets,
+                              with_config_value, write_config_atomic)
 from ..config.settings import DEFAULT_CONFIG_TOML, Settings, config_dir, parse_settings
 from ..meetings.catalog import attendee_pairs, load_calls
 from ..meetings.people import (MAX_NAME, build_people, is_person, link, load_aliases, person_key, resolve,
@@ -185,8 +186,12 @@ def _now() -> str:
 
 
 class Store:
-    def __init__(self, settings: Settings, state_dir: Path, voices: Voices | None = None) -> None:
+    def __init__(self, settings: Settings, state_dir: Path, voices: Voices | None = None,
+                 fresh_settings: Callable[[], Settings] | None = None) -> None:
         self.settings = settings
+        # The launcher's search provider keeps one Store while Settings change around it:
+        # it gives a way to read config.toml again (None: self.settings is kept current)
+        self._fresh_settings = fresh_settings
         self.root = settings.recordings_path()
         self.state_dir = state_dir
         self.jobs = Jobs(state_dir / "jobs.db")
@@ -383,8 +388,18 @@ class Store:
                 invited.append(self._quick_entry(d)["invited"])
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 continue
-        mine = my_addresses([_Invitation(pairs) for pairs in invited], self.settings)
+        mine = my_addresses([_Invitation(pairs) for pairs in invited], self._settings_now())
         return mine, (my_names(invited, mine) if mine else set())
+
+    def _settings_now(self) -> Settings:
+        """my_emails as saved now, not when the provider started; an unreadable config.toml
+        leaves the settings this Store began with."""
+        if self._fresh_settings is None:
+            return self.settings
+        try:
+            return self._fresh_settings()
+        except (OSError, ValueError):
+            return self.settings
 
     def _quick_people(self, d: Path) -> list[str]:
         key = _mtime_ns(d / TRANSCRIPT)
@@ -1003,14 +1018,16 @@ class Store:
         if url is not None and not (url.startswith("https://") or
                                     (url.startswith("http://") and pin_local(url))):
             raise Invalid("openai_url: https://…, or http://… on this computer")
-        with self._config_lock:
+        path = config_dir() / "config.toml"
+        # The thread lock for this app's own server threads, the file lock for `wirenote
+        # setup` in another process: one read-modify-write of config.toml at a time
+        with self._config_lock, config_lock(path):
             # The cloud check reads the settings it is about to change, so it is inside too
             before = _destination(self.settings)
             after = _destination(dataclasses.replace(self.settings, **{
                 k: v for k, v in changes.items() if k in ("summary_backend", "openai_url")}))
             if after and after != before and not confirm_cloud:
                 raise Invalid(f"confirm what is sent to {after} first")
-            path = config_dir() / "config.toml"
             text = path.read_text() if path.exists() else DEFAULT_CONFIG_TOML
             for k, v in changes.items():
                 text = with_config_value(text, k, json.dumps(v, ensure_ascii=False))
@@ -1119,8 +1136,8 @@ class Store:
         return self.updates_info()
 
     def set_update_check(self, on: bool) -> dict:
-        with self._config_lock:
-            path = config_dir() / "config.toml"
+        path = config_dir() / "config.toml"
+        with self._config_lock, config_lock(path):
             text = path.read_text() if path.exists() else DEFAULT_CONFIG_TOML
             write_config_atomic(path, with_config_value(text, "update_check", "true" if on else "false"))
             self.settings = dataclasses.replace(self.settings, update_check=bool(on))

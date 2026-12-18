@@ -529,6 +529,35 @@ def test_provider_follows_the_setting_in_config_toml(monkeypatch):
     assert service.enabled() is False                    # unreadable: off
 
 
+def test_provider_leaves_you_out_by_the_addresses_saved_since_it_started(tmp_path, monkeypatch):
+    from wirenote.config.secrets import set_config_value
+    from wirenote.config.settings import config_dir
+
+    services = []
+
+    async def fake_serve(service, *args, **kwargs):
+        services.append(service)
+        return 0
+    monkeypatch.setattr(search_provider, "serve", fake_serve)
+    root = tmp_path / "recordings"
+    write_call(root, "20261027-100000-chrome", title="Intro", attendees=["Kim Vale", "Cem Kaya"],
+               people=[("Kim Vale", "kim@example.test"), ("Cem Kaya", "cem@example.test")])
+    s = replace(Settings(), recordings_dir=str(root), notes_dir=str(tmp_path / "notes"))
+    assert search_provider.main(s, tmp_path / "state") == 0
+    (service,) = services
+    cfg = config_dir() / "config.toml"
+    set_config_value(cfg, "launcher_search", "true")
+    assert [r["subtitle"] for r in service.find(["intro"])] == ["2026-10-27 10:00 · Kim Vale, Cem Kaya"]
+    set_config_value(cfg, "my_emails", '["kim@example.test"]')     # saved in Settings meanwhile
+    assert [r["subtitle"] for r in service.find(["intro"])] == ["2026-10-27 10:00 · Cem Kaya"]
+
+    # config.toml unreadable: the settings the provider started with
+    def unreadable():
+        raise ValueError("bad toml")
+    store = Store(replace(s, my_emails=("kim@example.test",)), tmp_path / "s2", fresh_settings=unreadable)
+    assert search(store, ["intro"])[0]["subtitle"] == "2026-10-27 10:00 · Cem Kaya"
+
+
 def test_app_switches_launcher_search(tmp_path, monkeypatch):
     from pathlib import Path
 

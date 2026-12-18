@@ -677,6 +677,39 @@ def test_overlapping_settings_saves_lose_no_write(store, cfg_env, monkeypatch):
     assert st.settings.launcher_search is True and st.settings.global_shortcuts is True
 
 
+def test_settings_saves_wait_for_a_config_write_in_another_process(store, cfg_env):
+    """`wirenote setup shortcuts` in a terminal holds config.toml.lock between reading the
+    file and writing it; a save in the app meanwhile waits, then reads what it wrote."""
+    import fcntl
+    import os
+
+    from wirenote.config.secrets import with_config_value, write_config_atomic
+    from wirenote.config.settings import parse_settings
+
+    st, _ = store
+    path, _ = cfg_env
+    st.update_settings({"launcher_search": False}, False)
+    saves = (lambda: st.update_settings({"launcher_search": True}, False),
+             lambda: st.set_update_check(False))
+    for n, save in enumerate(saves):
+        fd = os.open(path.with_name("config.toml.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            text = path.read_text()
+            t = threading.Thread(target=save, daemon=True)
+            t.start()
+            t.join(0.5)
+            assert t.is_alive()                         # waiting for the other writer
+            write_config_atomic(path, with_config_value(text, "consent_line", json.dumps(f"Okay {n}?")))
+        finally:
+            os.close(fd)
+        t.join(10)
+        assert not t.is_alive()
+    saved = parse_settings(path.read_text())
+    assert (saved.consent_line, saved.launcher_search, saved.update_check) == ("Okay 1?", True, False)
+    assert path.with_name("config.toml.lock").stat().st_mode & 0o777 == 0o600
+
+
 def test_switching_to_claude_needs_confirmation(store, cfg_env):
     st, _ = store
     with pytest.raises(Invalid, match="confirm"):

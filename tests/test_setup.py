@@ -36,6 +36,51 @@ def test_set_config_value_replaces_the_commented_default(tmp_path):
     assert tomllib.loads(cfg.read_text())["brand_new"] == 1
 
 
+CONFIG_WRITER = """
+import sys
+from pathlib import Path
+from wirenote.config.secrets import set_config_value
+print("writing", flush=True)
+set_config_value(Path(sys.argv[1]), "launcher_search", "true")
+"""
+
+
+def test_config_writes_from_two_processes_keep_both_keys(tmp_path):
+    """`wirenote setup search` in a terminal while the web app saves Settings: the second
+    writer waits for config.toml.lock, then reads what the first wrote."""
+    import fcntl
+    import os
+    import subprocess
+    import sys
+
+    import pytest
+
+    from wirenote.config.secrets import with_config_value, write_config_atomic
+
+    fresh = tmp_path / "fresh" / "config.toml"
+    set_config_value(fresh, "brand_new", "1")
+    assert fresh.with_name("config.toml.lock").stat().st_mode & 0o777 == 0o600
+
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(DEFAULT_CONFIG_TOML)
+    fd = os.open(cfg.with_name("config.toml.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(fd, fcntl.LOCK_EX)        # the web app, between reading config.toml and writing it
+    try:
+        text = cfg.read_text()
+        child = subprocess.Popen([sys.executable, "-c", CONFIG_WRITER, str(cfg)],
+                                 stdout=subprocess.PIPE, text=True)
+        assert child.stdout.readline() == "writing\n"
+        with pytest.raises(subprocess.TimeoutExpired):
+            child.wait(timeout=1)         # it waits for the lock
+        write_config_atomic(cfg, with_config_value(text, "consent_line", '"Okay?"'))
+    finally:
+        os.close(fd)
+    assert child.wait(timeout=30) == 0
+    child.stdout.close()
+    s = parse_settings(cfg.read_text())
+    assert (s.consent_line, s.launcher_search) == ("Okay?", True)
+
+
 def test_calendar_add_error_hides_the_link(tmp_path, monkeypatch, capsys):
     import urllib.error
 

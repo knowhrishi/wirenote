@@ -364,12 +364,19 @@ async def serve(service: SearchService, bus_factory: Callable[[], Awaitable[Any]
     return 0
 
 
-def launcher_search_on() -> bool:
-    """config.toml's launcher_search as it is now; off if the file cannot be read."""
+def current_settings() -> Settings:
+    """config.toml as it is now. The provider outlives changes saved in the web app or by
+    `wirenote setup`, so what a search depends on is read again at each one. Raises
+    OSError or ValueError when the file cannot be read."""
     from ..config.settings import config_dir, load_settings
 
+    return load_settings(config_dir() / "config.toml")
+
+
+def launcher_search_on() -> bool:
+    """config.toml's launcher_search as it is now; off if the file cannot be read."""
     try:
-        return load_settings(config_dir() / "config.toml").launcher_search
+        return current_settings().launcher_search
     except (OSError, ValueError):
         return False
 
@@ -377,7 +384,7 @@ def launcher_search_on() -> bool:
 def main(settings: Settings, state_dir: Path) -> int:
     from ..ui.data import Store
 
-    service = SearchService(lambda: Store(settings, state_dir),
+    service = SearchService(lambda: Store(settings, state_dir, fresh_settings=current_settings),
                             lambda route: open_in_app(settings.ui_port, route),
                             enabled=launcher_search_on)
     return asyncio.run(serve(service))
