@@ -192,6 +192,9 @@ class Store:
         self.jobs = Jobs(state_dir / "jobs.db")
         self.voices = voices or Voices()
         self._jobs_lock = threading.Lock()
+        # Each settings save runs on its own server thread: one read-modify-write of
+        # config.toml at a time, or an overlapping save puts back what the other changed
+        self._config_lock = threading.Lock()
         self._mix_locks: dict[str, threading.Lock] = {}
         self._upcoming: tuple[float, list] = (0.0, [])
         self._calls_cache: tuple[float, int, list | None] = (0.0, 0, None)
@@ -319,6 +322,8 @@ class Store:
         for d in self._rec_dirs():
             try:
                 entry = self._quick_entry(d)
+                if not isinstance(entry["id"], str) or not REC_ID.fullmatch(entry["id"]):
+                    continue    # the launcher cannot open it, so it must not use up the limit
                 hit = _quick_hit(entry, q)
                 if hit is None:
                     # Speaker names come from transcript.json: the dearest file, read last
@@ -998,22 +1003,24 @@ class Store:
         if url is not None and not (url.startswith("https://") or
                                     (url.startswith("http://") and pin_local(url))):
             raise Invalid("openai_url: https://…, or http://… on this computer")
-        before = _destination(self.settings)
-        after = _destination(dataclasses.replace(self.settings, **{
-            k: v for k, v in changes.items() if k in ("summary_backend", "openai_url")}))
-        if after and after != before and not confirm_cloud:
-            raise Invalid(f"confirm what is sent to {after} first")
-        path = config_dir() / "config.toml"
-        text = path.read_text() if path.exists() else DEFAULT_CONFIG_TOML
-        for k, v in changes.items():
-            text = with_config_value(text, k, json.dumps(v, ensure_ascii=False))
-        try:
-            new = parse_settings(text)
-        except ValueError as e:
-            raise Invalid(f"config.toml would not be valid: {e}") from e
-        write_config_atomic(path, text)
-        self.settings = dataclasses.replace(self.settings,
-                                            **{k: getattr(new, k) for k in changes})
+        with self._config_lock:
+            # The cloud check reads the settings it is about to change, so it is inside too
+            before = _destination(self.settings)
+            after = _destination(dataclasses.replace(self.settings, **{
+                k: v for k, v in changes.items() if k in ("summary_backend", "openai_url")}))
+            if after and after != before and not confirm_cloud:
+                raise Invalid(f"confirm what is sent to {after} first")
+            path = config_dir() / "config.toml"
+            text = path.read_text() if path.exists() else DEFAULT_CONFIG_TOML
+            for k, v in changes.items():
+                text = with_config_value(text, k, json.dumps(v, ensure_ascii=False))
+            try:
+                new = parse_settings(text)
+            except ValueError as e:
+                raise Invalid(f"config.toml would not be valid: {e}") from e
+            write_config_atomic(path, text)
+            self.settings = dataclasses.replace(self.settings,
+                                                **{k: getattr(new, k) for k in changes})
         poke_daemon("reload-settings")
         return self.settings_info()
 
@@ -1112,10 +1119,11 @@ class Store:
         return self.updates_info()
 
     def set_update_check(self, on: bool) -> dict:
-        path = config_dir() / "config.toml"
-        text = path.read_text() if path.exists() else DEFAULT_CONFIG_TOML
-        write_config_atomic(path, with_config_value(text, "update_check", "true" if on else "false"))
-        self.settings = dataclasses.replace(self.settings, update_check=bool(on))
+        with self._config_lock:
+            path = config_dir() / "config.toml"
+            text = path.read_text() if path.exists() else DEFAULT_CONFIG_TOML
+            write_config_atomic(path, with_config_value(text, "update_check", "true" if on else "false"))
+            self.settings = dataclasses.replace(self.settings, update_check=bool(on))
         poke_daemon("reload-settings")
         return self.updates_info()
 

@@ -1504,27 +1504,29 @@ function shortcutsHint(keys) {
 // Global shortcuts (docs/usage.md › Keyboard shortcuts). Saved at once: turning them on makes
 // the desktop ask whether to allow them, and that should follow the click.
 function desktopCard(s) {
-  const box = h("input", { type: "checkbox", id: "global-shortcuts" });
-  box.checked = s.editable.global_shortcuts;
-  box.onchange = async () => {
+  // One save per switch at a time, and the message and any rollback use the value sent: a
+  // second click while the first save is out could otherwise land first and win.
+  const saveSwitch = (input, key, onText, offText) => async () => {
+    const on = input.checked;
+    input.disabled = true;
     try {
-      const r = await api("/api/settings", { method: "PUT", body: { changes: { global_shortcuts: box.checked }, confirm_cloud: false } });
+      const r = await api("/api/settings", { method: "PUT", body: { changes: { [key]: on }, confirm_cloud: false } });
       Object.assign(s.editable, r.editable);
       state.doctor = null;
-      toast(box.checked ? "Shortcuts on. If your desktop asks, allow them." : "Shortcuts off.");
-    } catch (e) { box.checked = !box.checked; toast(e.message); }
+      input.checked = on;
+      toast(on ? onText : offText);
+    } catch (e) { input.checked = !on; toast(e.message); }
+    input.disabled = false;
   };
+  const box = h("input", { type: "checkbox", id: "global-shortcuts" });
+  box.checked = s.editable.global_shortcuts;
+  box.onchange = saveSwitch(box, "global_shortcuts", "Shortcuts on. If your desktop asks, allow them.", "Shortcuts off.");
   // Launcher search (docs/usage.md › Find a meeting from the launcher): off until you turn it on
   const search = h("input", { type: "checkbox", id: "launcher-search" });
   search.checked = s.editable.launcher_search;
-  search.onchange = async () => {
-    try {
-      const r = await api("/api/settings", { method: "PUT", body: { changes: { launcher_search: search.checked }, confirm_cloud: false } });
-      Object.assign(s.editable, r.editable);
-      state.doctor = null;
-      toast(search.checked ? "Launcher search on. Run `wirenote setup search` once so your launcher knows Wirenote." : "Launcher search off. It finds nothing now.");
-    } catch (e) { search.checked = !search.checked; toast(e.message); }
-  };
+  search.onchange = saveSwitch(search, "launcher_search",
+    "Launcher search on. Run `wirenote setup search` once so your launcher knows Wirenote.",
+    "Launcher search off. It finds nothing now.");
   return h("div", { class: "settings-card" },
     h("h2", {}, "Desktop"),
     h("label", { class: "check-row tight", for: "global-shortcuts" }, box, "Global shortcuts"),
@@ -1858,7 +1860,9 @@ function route() {
     try { query = decodeURIComponent(q[1]); } catch { /* a broken link: the whole list */ }
     state.query = query;
     $("#search").value = query;
-    refreshList();
+    // The home page's cards come from the list: draw them from the filtered one, and only
+    // if you are still here when it arrives
+    return refreshList().then(() => location.hash === hash ? renderHome() : undefined);
   }
   return renderHome();
 }

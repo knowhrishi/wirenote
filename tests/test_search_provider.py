@@ -643,3 +643,14 @@ def test_calls_with_a_bad_id_are_left_out(lib):
     assert [f["id"] for f in search(store, ["weekly"])] == ["20261027-100000-chrome"]
     (matches,) = exported(service_for(store, [])).invoke(KRUNNER_PATH, "Match", "weekly")
     assert [m[0] for m in matches] == ["20261027-100000-chrome"]
+
+
+def test_bad_ids_do_not_use_up_the_results(lib):
+    """Eight newer matches with ids that cannot be opened must not hide an older one that can."""
+    store, root = lib
+    write_call(root, "20261027-090000-chrome", title="Weekly sync")
+    for i in range(search_provider.MAX_RESULTS):
+        d = write_call(root, f"20261027-1{i}0000-chrome", title="Weekly evil")
+        m = json.loads((d / "manifest.json").read_text())
+        (d / "manifest.json").write_text(json.dumps({**m, "id": f"../../x{i}"}))
+    assert [f["id"] for f in search(store, ["weekly"])] == ["20261027-090000-chrome"]

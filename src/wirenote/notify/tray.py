@@ -100,6 +100,9 @@ class TrayIndicator:
         self.registered = False
         # A tray host exists but refused the icon: a failure, not a desktop without a tray
         self.register_failed = False
+        # Counts the watcher's comings and goings: a Register reply from a watcher that has
+        # since left must not list the icon
+        self._watcher_gen = 0
         self.name =f"org.freedesktop.StatusNotifierItem-{os.getpid()}-1"
         self.state = IndicatorState()
         self.revision = 1
@@ -208,22 +211,30 @@ class TrayIndicator:
             raise TrayCallError(reply.error_name)
         return reply.body
 
-    async def _register(self) -> None:
+    async def _register(self, gen: int | None = None) -> None:
+        """The answer counts only if the watcher it was meant for (gen, by default the one
+        there now) is still the one there: dbus-fast can hand over its exit before this
+        resumes. A newer watcher's own registration, started when it appeared, reports."""
+        gen = self._watcher_gen if gen is None else gen
         try:
             await self._call(self._bus, WATCHER, WATCHER_PATH, WATCHER,
                              "RegisterStatusNotifierItem", "s", [self.name])
         except Exception as e:  # noqa: BLE001
+            if gen != self._watcher_gen:
+                return
             self.register_failed = True
             self._fail("register", e)
+            return
+        if gen != self._watcher_gen:
             return
         self.register_failed = False
         self._set_registered(True)
 
-    async def _register_again(self) -> None:
+    async def _register_again(self, gen: int) -> None:
         """A watcher appeared. A refusal is reported through on_host(False), which reads
         register_failed; at start, start()'s False reports it."""
-        await self._register()
-        if self.register_failed:
+        await self._register(gen)
+        if self.register_failed and gen == self._watcher_gen:
             try:
                 self.on_host(False)
             except Exception as e:  # noqa: BLE001
@@ -243,8 +254,9 @@ class TrayIndicator:
         if (msg.message_type == MessageType.SIGNAL and msg.interface == DBUS
                 and msg.member == "NameOwnerChanged" and len(msg.body) == 3
                 and msg.body[0] == WATCHER and self._bus is not None):
+            self._watcher_gen += 1
             if msg.body[2]:            # a watcher appeared: the panel started or restarted
-                task = asyncio.ensure_future(self._register_again())
+                task = asyncio.ensure_future(self._register_again(self._watcher_gen))
                 self._tasks.add(task)
                 task.add_done_callback(self._tasks.discard)
             else:                      # it went away, and with it our listing

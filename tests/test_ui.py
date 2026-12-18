@@ -641,6 +641,42 @@ def test_settings_unknown_or_bad_type_leaves_file_unchanged(store, cfg_env):
     assert path.read_bytes() == before
 
 
+def test_overlapping_settings_saves_lose_no_write(store, cfg_env, monkeypatch):
+    """Each PUT /api/settings runs on its own server thread. A second save that reads
+    config.toml while the first is still writing must not put the old value back."""
+    import threading
+
+    from wirenote.config.settings import parse_settings
+
+    st, _ = store
+    path, _ = cfg_env
+    st.update_settings({"launcher_search": False, "global_shortcuts": False}, False)
+    second_read = threading.Event()
+    real_write, real_parse = data_mod.write_config_atomic, data_mod.parse_settings
+    second = []
+
+    def parse(text):
+        if threading.current_thread() in second:
+            second_read.set()
+        return real_parse(text)
+
+    def write(p, text):
+        if not second:
+            t = threading.Thread(target=st.update_settings, args=({"global_shortcuts": True}, False))
+            second.append(t)
+            t.start()
+            second_read.wait(0.5)       # unlocked, the second save reads the old file here
+        real_write(p, text)
+
+    monkeypatch.setattr(data_mod, "parse_settings", parse)
+    monkeypatch.setattr(data_mod, "write_config_atomic", write)
+    st.update_settings({"launcher_search": True}, False)
+    second[0].join(5)
+    saved = parse_settings(path.read_text())
+    assert saved.launcher_search is True and saved.global_shortcuts is True
+    assert st.settings.launcher_search is True and st.settings.global_shortcuts is True
+
+
 def test_switching_to_claude_needs_confirmation(store, cfg_env):
     st, _ = store
     with pytest.raises(Invalid, match="confirm"):

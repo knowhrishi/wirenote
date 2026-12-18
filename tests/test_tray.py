@@ -29,8 +29,10 @@ class FakeBus:
     dbus-fast's own method table, and every reply and signal is marshalled, as on a real bus."""
 
     def __init__(self, watcher=True, fail_calls=False, fail_signals=False, fail_register=False,
-                 hang_register=False, appear_during_lookup=False, refuse_name=False):
+                 hang_register=False, appear_during_lookup=False, refuse_name=False,
+                 lose_during_register=False):
         self.watcher = watcher
+        self.lose_during_register = lose_during_register
         self.fail_calls = fail_calls
         self.fail_register = fail_register
         self.hang_register = hang_register          # a hung kded never answers
@@ -74,6 +76,11 @@ class FakeBus:
             await asyncio.Event().wait()
         if msg.member == "RegisterStatusNotifierItem" and (self.fail_register or not self.watcher):
             return Reply([], "org.freedesktop.DBus.Error.ServiceUnknown")
+        if msg.member == "RegisterStatusNotifierItem" and self.lose_during_register:
+            # The watcher answers, then exits; dbus-fast hands its NameOwnerChanged to the
+            # handlers before the caller resumes with the (now stale) reply
+            self.lose_during_register = False
+            self.set_watcher(False)
         return Reply([])
 
     def _interface_signal_notify(self, iface, interface, member, signature, body, fds=()):
@@ -253,6 +260,34 @@ def test_watcher_appearing_while_start_looks_for_it_still_registers():
         return tray, bus
     tray, bus = asyncio.run(run())
     assert tray.registered and bus.registrations() >= 1   # ...but its arrival was not lost
+
+
+def test_a_watcher_lost_before_its_reply_is_read_does_not_list_the_icon(tmp_path):
+    """The watcher accepts the icon and exits; its exit is handled before the reply."""
+    bus = FakeBus(lose_during_register=True)
+    d = make(tmp_path)
+    d.make_tray = with_bus(bus)
+    start_tray(d)
+    assert bus.registrations() == 1
+    assert d.indicator.registered is False and d.indicator.register_failed is False
+    assert json.loads((tmp_path / "status.json").read_text())["tray"] != "shown"
+
+    hosts = []
+
+    async def panel_returns_and_exits_at_once():
+        bus = FakeBus(watcher=False)
+        tray = with_bus(bus)()
+        tray.on_host = hosts.append
+        assert await tray.start() is False
+        bus.lose_during_register = True
+        bus.set_watcher(True)                    # registers again, and that watcher leaves too
+        await settle()
+        assert bus.registrations() == 1 and tray.registered is False
+        bus.set_watcher(True)                    # a watcher that stays still lists the icon
+        await settle()
+        assert tray.registered is True
+    asyncio.run(panel_returns_and_exits_at_once())
+    assert hosts == [True]
 
 
 def test_menu_layout_per_state():
